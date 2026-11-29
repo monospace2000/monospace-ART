@@ -16,7 +16,7 @@
  *   modules/ai-new-artwork.php    the buttons and their script on Artworks > New artwork
  *   modules/ai-story.php          Clean up beside the story's Dictate button (New artwork, Quick Artwork Editor)
  *   modules/ai-voice-listing.php  Artworks > Listing by voice (2026-11-26): photo, dictate, check, Publish
- *   modules/ai-record.php         record audio in the browser, transcribe it (OpenAI, MONOSPACE_OPENAI_KEY)
+ *   modules/ai-record.php         record audio in the browser, transcribe it (any compatible service; MONOSPACE_TRANSCRIBE_*)
  *   modules/ai-settings.php       Artworks > AI writing: connection state, the model
  *   modules/ai-post-tools.php     blog posts (2026-11-17): the editor script and its calls - alt text, tags, category, excerpt, caption, artwork finder
  *   assets/post-tools.js          the block editor's Writing help panel and Before you publish list

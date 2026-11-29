@@ -24,8 +24,18 @@ function ms_voice_allowed() {
 
 add_action( 'admin_menu', function () {
     if ( ! ms_voice_allowed() ) return;
-    add_submenu_page( 'monospace-artworks', 'Listing by voice', 'Listing by voice', 'manage_options', MS_VOICE_PAGE, 'ms_voice_page' );
+    add_submenu_page( 'monospace-artworks', 'Listing by voice', 'Listing by voice', 'manage_options', MS_VOICE_PAGE, 'ms_voice_admin_page' );
 }, 20 );
+
+/** The page itself is on the site, in the theme's look ([listing_by_voice]). The admin menu item only sends the owner there. */
+function ms_voice_admin_page() {
+    $page = get_posts( [ 'post_type' => 'page', 'post_status' => 'any', 'numberposts' => 1, 'fields' => 'ids', 's' => '[listing_by_voice' ] );
+    if ( $page ) {
+        wp_safe_redirect( get_permalink( $page[0] ) );
+        exit;
+    }
+    echo '<div class="wrap"><h1>Listing by voice</h1><p>Add a page on the site with the shortcode <code>[listing_by_voice]</code> (any title, Private is fine) and this link will open it.</p></div>';
+}
 
 // Its own way in: a microphone in the toolbar (the ms-tb- id lets Settings > Admin toolbar place it)
 add_action( 'admin_bar_menu', function ( $bar ) {
@@ -169,12 +179,26 @@ add_action( 'wp_ajax_ms_voice_parse', function () {
  * THE PAGE
  * ============================================================ */
 
-function ms_voice_page() {
-    if ( ! ms_voice_allowed() ) return;
-    if ( ms_ai_key() === '' ) {
-        echo '<div class="wrap"><h1>Listing by voice</h1><p>This needs the Claude API key (Artworks &rarr; AI writing).</p></div>';
-        return;
+add_shortcode( 'listing_by_voice', 'ms_voice_render' );
+
+// Not indexed (the same as the market terminal's page)
+add_filter( 'wp_robots', function ( $robots ) {
+    return is_singular() && has_shortcode( (string) get_post_field( 'post_content', get_queried_object_id() ), 'listing_by_voice' ) ? wp_robots_no_robots( $robots ) : $robots;
+} );
+
+/** [listing_by_voice] on a page: logged-in managers only (a login form for visitors), never cached. Theme look. */
+function ms_voice_render() {
+    if ( ! is_user_logged_in() ) {
+        ob_start();
+        echo '<div class="ms-vl ms-vl-login"><h1>Listing by voice</h1>';
+        wp_login_form( [ 'echo' => true, 'redirect' => home_url( add_query_arg( [] ) ), 'remember' => true ] ); // this very address, so the page opens after login
+        echo '</div>';
+        return ob_get_clean();
     }
+    if ( ! ms_voice_allowed() ) return '<div class="ms-vl"><h1>Listing by voice</h1><p>Access denied.</p></div>';
+    nocache_headers();
+    if ( ms_ai_key() === '' ) return '<div class="ms-vl"><h1>Listing by voice</h1><p>This needs the Claude API key (Artworks &rarr; AI writing).</p></div>';
+    ob_start();
     $attributes = monospace_new_artwork_attributes();
     $defaults   = monospace_new_artwork_defaults();
     $statuses   = \QuickProduct\MetaBox::availability_options();
@@ -258,71 +282,73 @@ function ms_voice_page() {
     <?php
     if ( ms_ai_record_ready() ) ms_ai_record_script();
     ms_voice_assets( [
+        'ajax'   => admin_url( 'admin-ajax.php' ),
         'upload' => wp_create_nonce( 'monospace_new_artwork' ),
         'ai'     => wp_create_nonce( 'ms_ai' ),
         'optional' => monospace_price_optional_statuses(),
         'miniSize' => ( $t = get_term_by( 'name', '4" × 4"', 'pa_size' ) ) ? $t->slug : '',
     ] );
+    return ob_get_clean();
 }
 
 function ms_voice_assets( array $cfg ) {
     ?>
     <style>
-        #adminmenumain, #wpfooter, #screen-meta-links, .update-nag, #wpbody-content > .notice { display: none !important; }
-        #wpcontent, #wpfooter { margin-left: 0 !important; padding-left: 0 !important; }
-        body, #wpwrap { background: #f2f2f7; }
-        #wpbody-content { padding-bottom: 0; }
-        .ms-vl { font: 17px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; color: #1c1c1e; max-width: 620px; margin: 0 auto; padding: 8px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+        /* Theme look: the site's fonts and card / radius / text tokens (Appearance > Look), so dark mode follows.
+           Form controls and buttons come from the theme's own layer; this only lays the page out. */
+        .ms-vl { font: 1.05rem/1.5 var(--ms-font-ui, 'Open Sans', sans-serif); color: var(--ms-text, #333); max-width: 620px; margin: 0 auto; padding: 1rem 1rem 0; }
         .ms-vl *, .ms-vl *::before, .ms-vl *::after { box-sizing: border-box; }
-        .ms-vl h1 { font-size: 30px; font-weight: 700; letter-spacing: -.02em; margin: 8px 0 14px; }
-        .ms-vl-card { background: #fff; border-radius: 14px; margin: 0 0 18px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,.07); }
-        .ms-vl-photo { display: block; position: relative; margin: 0 0 18px; border-radius: 14px; overflow: hidden; background: #1c1c1e; color: #f2f2f7; cursor: pointer; box-shadow: 0 14px 34px rgba(0,0,0,.28); }
+        .ms-vl h1 { font-family: var(--ms-font-heading, 'Oswald', serif); font-size: 2rem; font-weight: 400; letter-spacing: .02em; text-transform: uppercase; color: var(--ms-heading, #444); margin: .25rem 0 1rem; }
+        .ms-vl-login { max-width: 360px; }
+        .ms-vl-card { background: var(--ms-card-bg, #fff); border: var(--ms-card-border-width, 1px) solid var(--ms-card-border, #ccc); border-radius: var(--ms-card-radius, var(--ms-radius, 8px)); margin: 0 0 1.1rem; overflow: hidden; box-shadow: 0 .5rem 1.4rem rgb(var(--ms-shadow-rgb, 0 0 0) / .12); }
+        .ms-vl-photo { display: block; position: relative; margin: 0 0 1.1rem; border-radius: var(--ms-card-radius, var(--ms-radius, 8px)); overflow: hidden; background: #1c1b1a; color: #e4dfd6; cursor: pointer; box-shadow: 0 .9rem 2.2rem rgb(var(--ms-shadow-rgb, 0 0 0) / .3); }
         .ms-vl-photo input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-        .ms-vl-photo-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 44px 16px; font-weight: 600; background: radial-gradient(ellipse at 50% -10%, rgba(255,255,255,.2), transparent 65%); }
+        .ms-vl-photo-empty { display: flex; flex-direction: column; align-items: center; gap: .4rem; padding: 2.75rem 1rem; font-weight: 600; background: radial-gradient(ellipse at 50% -10%, rgba(255,255,255,.2), transparent 65%); }
         .ms-vl-photo-empty .dashicons { width: 44px; height: 44px; font-size: 44px; }
-        .ms-vl-photo small { font-weight: 400; color: #aeaeb2; font-size: 14px; }
+        .ms-vl-photo small { font-weight: 400; color: #b8b2a8; font-size: .875rem; }
         .ms-vl-photo img { display: block; width: 100%; max-height: 60vh; object-fit: contain; }
         .ms-vl-photo img[hidden], .ms-vl-photo.has-image .ms-vl-photo-empty { display: none; }
-        .ms-vl-photo:focus-within { outline: 3px solid #007aff; }
-        .ms-vl-say { padding: 14px 16px 16px; text-align: center; }
-        .ms-vl-hint { margin: 0 0 12px; color: #6c6c70; font-size: 15px; }
-        .ms-vl .ms-vl-mic { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 64px; border: 0; border-radius: 32px; background: #1c1c1e; color: #fff; font: 600 20px/1 -apple-system, sans-serif; cursor: pointer; }
-        .ms-vl .ms-vl-mic.is-recording { background: #ff3b30; }
-        .ms-vl .ms-vl-mic .dashicons { width: 24px; height: 24px; font-size: 24px; }
-        .ms-vl .ms-vl-msg { font-size: 14px; margin: 10px 0 0; color: #6c6c70; }
-        .ms-vl .ms-vl-msg:empty { display: none; }
-        .ms-vl .ms-vl-msg.is-error { color: #c1121f; }
-        .ms-vl .ms-vl-say textarea { margin: 12px 0 10px; text-align: left; }
-        .ms-vl input[type="text"], .ms-vl input[type="url"], .ms-vl select, .ms-vl textarea { font: 17px/1.4 -apple-system, sans-serif; color: #1c1c1e; width: 100%; max-width: none; min-height: 44px; margin: 0; border: 0; border-radius: 10px; background-color: #f2f2f7; padding: 10px 12px; box-shadow: none; }
-        .ms-vl textarea { min-height: 96px; }
-        .ms-vl-row { display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 16px; border-bottom: 1px solid #e5e5ea; }
+        .ms-vl-photo:focus-within { outline: 3px solid var(--btn-color, rgba(4, 107, 210, .9)); }
+        .ms-vl-say { padding: .9rem 1rem 1rem; text-align: center; }
+        .ms-vl-hint { margin: 0 0 .75rem; color: var(--ms-text-light, #666); font-size: .95rem; }
+        .ms-vl-mic { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; min-height: 64px; font-weight: 600; font-size: 1.2rem; }
+        .ms-vl-mic .dashicons { width: 24px; height: 24px; font-size: 24px; }
+        .ms-vl-mic.is-recording { background: #c1121f !important; color: #fff; }
+        .ms-vl-msg { font-size: .875rem; margin: .6rem 0 0; color: var(--ms-text-light, #666); }
+        .ms-vl-msg:empty { display: none; }
+        .ms-vl-msg.is-error { color: #c1121f; }
+        .ms-vl-say textarea { margin: .75rem 0 .6rem; text-align: left; width: 100%; }
+        .ms-vl-row { display: flex; align-items: center; gap: .75rem; padding: .35rem .5rem .35rem 1rem; border-bottom: 1px solid var(--ms-card-border, #ccc); }
         .ms-vl-row:last-child, .ms-vl-block:last-child { border-bottom: 0; }
         .ms-vl-row[hidden] { display: none; }
-        .ms-vl-row > span { flex: 0 0 96px; }
-        .ms-vl .ms-vl-row input, .ms-vl .ms-vl-row select { flex: 1; min-width: 0; background-color: transparent; text-align: right; text-align-last: right; }
-        .ms-vl-block { display: block; padding: 12px 16px; border-bottom: 1px solid #e5e5ea; }
-        .ms-vl-block > span { display: block; margin: 0 0 6px; font-size: 13px; color: #6c6c70; text-transform: uppercase; letter-spacing: .04em; }
-        .ms-vl-row.is-missing, .ms-vl-block.is-missing, .ms-vl-photo.is-missing { box-shadow: inset 0 0 0 2px #ff3b30; }
-        .ms-vl-note { margin: -10px 16px 18px; font-size: 13px; color: #6c6c70; }
-        .ms-vl-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
-        .ms-vl-chips:empty::before { content: "None yet"; color: #8e8e93; }
-        .ms-vl .ms-vl-chip { min-height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: #e5e5ea; color: #1c1c1e; font-size: 15px; cursor: pointer; }
-        .ms-vl-chip::after { content: " \00d7"; color: #6c6c70; }
-        .ms-vl-flags { margin: 0 0 18px; padding: 12px 16px; border-radius: 14px; background: #fff4d6; font-size: 15px; white-space: pre-line; }
-        .ms-vl-result { margin: 0 0 10px; padding: 12px 16px; border-radius: 14px; background: #fff; font-size: 15px; white-space: pre-line; }
-        .ms-vl-result.is-error { background: #ffe5e3; }
-        .ms-vl-result.is-ok { background: #dff6e3; }
-        .ms-vl-result a { display: inline-block; margin: 8px 20px 0 0; padding: 8px 0; font-weight: 600; }
-        .ms-vl-result a.is-main { display: block; margin: 10px 0 0; padding: 15px; border-radius: 14px; background: #007aff; color: #fff; text-align: center; text-decoration: none; }
+        .ms-vl-row > span { flex: 0 0 6rem; }
+        .ms-vl-row input, .ms-vl-row select { flex: 1; min-width: 0; text-align: right; text-align-last: right; }
+        .ms-vl-block { display: block; padding: .75rem 1rem; border-bottom: 1px solid var(--ms-card-border, #ccc); }
+        .ms-vl-block > span { display: block; margin: 0 0 .4rem; font-size: .8rem; color: var(--ms-text-light, #666); text-transform: uppercase; letter-spacing: .04em; }
+        .ms-vl-block textarea, .ms-vl-block input { width: 100%; }
+        .ms-vl-row.is-missing, .ms-vl-block.is-missing, .ms-vl-photo.is-missing { box-shadow: inset 0 0 0 2px #c1121f; }
+        .ms-vl-note { margin: -.6rem 1rem 1.1rem; font-size: .85rem; color: var(--ms-text-light, #666); }
+        .ms-vl-chips { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 .5rem; }
+        .ms-vl-chips:empty::before { content: "None yet"; color: var(--ms-text-light, #666); }
+        .ms-vl-chip { min-height: 36px; padding: 0 .9rem; font-size: .95rem; }
+        .ms-vl-chip::after { content: " \00d7"; }
+        .ms-vl-flags { margin: 0 0 1.1rem; padding: .75rem 1rem; border-radius: var(--ms-card-radius, 8px); background: color-mix(in srgb, #e0a100 18%, var(--ms-card-bg, #fff)); font-size: .95rem; white-space: pre-line; }
+        .ms-vl-result { margin: 0 0 .6rem; padding: .75rem 1rem; border-radius: var(--ms-card-radius, 8px); background: var(--ms-card-bg, #fff); font-size: .95rem; white-space: pre-line; }
+        .ms-vl-result.is-error { background: color-mix(in srgb, #c1121f 16%, var(--ms-card-bg, #fff)); }
+        .ms-vl-result.is-ok { background: color-mix(in srgb, #2a9d4a 16%, var(--ms-card-bg, #fff)); }
+        .ms-vl-result a { display: inline-block; margin: .5rem 1.25rem 0 0; padding: .5rem 0; font-weight: 600; }
+        .ms-vl-result a.is-main { display: block; margin: .6rem 0 0; padding: .9rem; text-align: center; }
         .ms-vl-buttons[hidden] { display: none !important; }
-        .ms-vl-bar { position: sticky; bottom: 0; margin: 0 -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: rgba(242,242,247,.82); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
-        .ms-vl-buttons { display: flex; gap: 10px; }
+        .ms-vl-bar { position: sticky; bottom: 0; margin: 0 -1rem; padding: .6rem 1rem calc(.6rem + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--ms-card-bg, #fff) 82%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+        .ms-vl-buttons { display: flex; gap: .6rem; }
         .ms-vl-mic[hidden] { display: none !important; }
-        .ms-vl .ms-vl-primary, .ms-vl .ms-vl-secondary { min-height: 50px; border: 0; border-radius: 14px; font: 600 17px/1 -apple-system, sans-serif; cursor: pointer; padding: 0 18px; }
-        .ms-vl .ms-vl-primary { flex: 2; background: #007aff; color: #fff; }
-        .ms-vl .ms-vl-secondary { flex: 1; background: #e5e5ea; color: #1c1c1e; }
+        .ms-vl-primary, .ms-vl-secondary { flex: 1; min-height: 50px; }
+        .ms-vl-primary { flex: 2; }
         .ms-vl button:disabled { opacity: .45; }
         #ms-vl-sort { width: 100%; }
+        html.ms-dark-ui .ms-vl-card { background: var(--ms-card-bg, #2b2926); border-color: var(--ms-card-border, #48443f); }
+        html.ms-dark-ui .ms-vl-row, html.ms-dark-ui .ms-vl-block { border-color: rgba(255,255,255,.14); }
+        html.ms-dark-ui .ms-vl-result, html.ms-dark-ui .ms-vl-bar { background-color: var(--ms-card-bg, #2b2926); }
     </style>
     <script>
     (function () {
@@ -347,7 +373,7 @@ function ms_voice_assets( array $cfg ) {
                 });
                 return f;
             })();
-            return fetch(window.ajaxurl, { method: 'POST', credentials: 'same-origin', body: fd })
+            return fetch(cfg.ajax, { method: 'POST', credentials: 'same-origin', body: fd })
                 .then(function (r) { if (!r.ok) throw new Error('Request failed (' + r.status + ').'); return r.json(); })
                 .then(function (r) { if (!r || !r.success) throw new Error((r && r.data) || 'Something went wrong.'); return r.data; });
         }

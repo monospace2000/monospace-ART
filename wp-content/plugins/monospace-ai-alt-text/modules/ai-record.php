@@ -4,10 +4,15 @@
  * iPhone (WebKit bug 321436), so the browser only records plain audio (MediaRecorder) and a speech-to-text service turns
  * it into words. Used by the Market Terminal and Listing by voice.
  *
- * The service is OpenAI's transcription API; its key is the constant MONOSPACE_OPENAI_KEY in wp-config.php - never in the
- * database, the repo or a log. The audio passes through to the service and is not kept on the site.
+ * Not tied to one company (owner, 2026-11-29): any service or own server (Whisper) that takes OpenAI's kind of
+ * /audio/transcriptions request. Set in wp-config.php, each optional:
+ *   MONOSPACE_TRANSCRIBE_URL    default: OpenAI's address
+ *   MONOSPACE_TRANSCRIBE_MODEL  default: gpt-transcribe
+ *   MONOSPACE_TRANSCRIBE_KEY    the key for that address; an own server may need none
+ * With the default address, the older MONOSPACE_OPENAI_KEY still works; it is never sent anywhere else. Keys stay in
+ * wp-config.php - never in the database, the repo or a log. The audio passes through and is not kept on the site.
  *
- *   ms_ai_record_ready()    is there a key?
+ *   ms_ai_record_ready()    is a service set up?
  *   ms_ai_record_script()   prints window.msRecorder once (call before wp_footer or in an admin page), and window.msWait:
  *                           something visible moves from the tap until the answer (owner, 2026-11-26)
  *
@@ -16,35 +21,47 @@
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
+const MS_AI_TRANSCRIBE_URL   = 'https://api.openai.com/v1/audio/transcriptions';
 const MS_AI_TRANSCRIBE_MODEL = 'gpt-transcribe';
 const MS_AI_RECORD_MAX_BYTES = 8000000;
 
-function ms_ai_record_key() {
-    return defined( 'MONOSPACE_OPENAI_KEY' ) ? trim( (string) MONOSPACE_OPENAI_KEY ) : '';
+/** A wp-config.php constant, or '' */
+function ms_ai_record_setting( $name ) {
+    return defined( $name ) ? trim( (string) constant( $name ) ) : '';
+}
+
+function ms_ai_record_service() {
+    $url = ms_ai_record_setting( 'MONOSPACE_TRANSCRIBE_URL' ) ?: MS_AI_TRANSCRIBE_URL;
+    $key = ms_ai_record_setting( 'MONOSPACE_TRANSCRIBE_KEY' );
+    if ( $key === '' && $url === MS_AI_TRANSCRIBE_URL ) $key = ms_ai_record_setting( 'MONOSPACE_OPENAI_KEY' );
+    return [ 'url' => $url, 'model' => ms_ai_record_setting( 'MONOSPACE_TRANSCRIBE_MODEL' ) ?: MS_AI_TRANSCRIBE_MODEL, 'key' => $key ];
 }
 
 function ms_ai_record_ready() {
-    return ms_ai_record_key() !== '';
+    $service = ms_ai_record_service();
+    return $service['key'] !== '' || $service['url'] !== MS_AI_TRANSCRIBE_URL;
 }
 
 /** The words in an audio file, or a WP_Error whose message is plain words for the owner (the key is never in it) */
 function ms_ai_transcribe( $path, $filename, $type ) {
-    $key = ms_ai_record_key();
-    if ( $key === '' ) return new WP_Error( 'ms_rec_nokey', 'No speech service key yet (MONOSPACE_OPENAI_KEY in wp-config.php).' );
+    if ( ! ms_ai_record_ready() ) return new WP_Error( 'ms_rec_nokey', 'No speech service key yet (MONOSPACE_TRANSCRIBE_KEY in wp-config.php).' );
+    $service = ms_ai_record_service();
     $audio = (string) file_get_contents( $path );
     if ( $audio === '' ) return new WP_Error( 'ms_rec_empty', 'The recording was empty.' );
 
     $boundary = 'ms' . wp_generate_password( 24, false );
     $body     = '';
     // No example numbers here: a model can "hear" a hint in a quiet recording
-    foreach ( [ 'model' => MS_AI_TRANSCRIBE_MODEL, 'language' => 'en' ] as $name => $value ) {
+    foreach ( [ 'model' => $service['model'], 'language' => 'en' ] as $name => $value ) {
         $body .= "--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n";
     }
     $body .= "--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$filename\"\r\nContent-Type: $type\r\n\r\n" . $audio . "\r\n--$boundary--\r\n";
 
-    $response = wp_remote_post( 'https://api.openai.com/v1/audio/transcriptions', [
+    $headers = [ 'Content-Type' => "multipart/form-data; boundary=$boundary" ];
+    if ( $service['key'] !== '' ) $headers['Authorization'] = 'Bearer ' . $service['key'];
+    $response = wp_remote_post( $service['url'], [
         'timeout' => 60,
-        'headers' => [ 'Authorization' => 'Bearer ' . $key, 'Content-Type' => "multipart/form-data; boundary=$boundary" ],
+        'headers' => $headers,
         'body'    => $body,
     ] );
     if ( is_wp_error( $response ) ) return new WP_Error( 'ms_rec_net', 'Could not reach the speech service.' );
@@ -52,7 +69,7 @@ function ms_ai_transcribe( $path, $filename, $type ) {
     $data = json_decode( (string) wp_remote_retrieve_body( $response ), true );
     if ( $code !== 200 ) {
         $why = (string) ( $data['error']['code'] ?? '' );
-        if ( $why === 'credit_balance_exhausted' || $why === 'insufficient_quota' ) $msg = 'The speech service account is out of credit (platform.openai.com, billing).';
+        if ( $why === 'credit_balance_exhausted' || $why === 'insufficient_quota' ) $msg = 'The speech service account is out of credit (see its billing page).';
         elseif ( $code === 401 ) $msg = 'The speech service refused the key (wp-config.php).';
         elseif ( $code === 429 ) $msg = 'Too many requests right now. Try again in a minute.';
         else $msg = 'The speech service said no (' . $code . ').';

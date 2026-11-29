@@ -224,7 +224,9 @@ function monospace_short_links_fallback_css() {
 /** The inputs of one link (or of the add bar): $name is the form key prefix */
 function monospace_short_links_inputs( $name, $link, $choices ) {
     $target = $link['target'] ?? '';
-    $is_url = strpos( $target, 'url:' ) === 0;
+    // A new link starts on "Another address…" (the dropdown's only choice until it is used), so its box must be there:
+    // hidden, there was no way to type one - choosing what is already chosen changes nothing (owner, 2026-11-26)
+    $is_url = $target === '' || strpos( $target, 'url:' ) === 0;
     $code   = (int) ( $link['code'] ?? 302 );
     $host   = preg_replace( '#^https?://#', '', home_url( '/' ) );
     ?>
@@ -233,7 +235,7 @@ function monospace_short_links_inputs( $name, $link, $choices ) {
             <span class="ms-sl-slug"><span class="ms-sl-host"><?php echo esc_html( $host ); ?></span><input type="text" name="<?php echo esc_attr( $name ); ?>[slug]" value="<?php echo esc_attr( $link['slug'] ?? '' ); ?>" placeholder="paintings" autocomplete="off" spellcheck="false"></span></label>
         <label class="ms-sl-f ms-sl-f-to"><span><?php esc_html_e( 'Goes to', 'monospace-short-links' ); ?></span>
             <select name="<?php echo esc_attr( $name ); ?>[choice]" class="ms-sl-choice"><?php echo monospace_short_links_options( $choices, $is_url ? 'url' : $target ); // phpcs:ignore WordPress.Security.EscapeOutput ?></select>
-            <input type="text" name="<?php echo esc_attr( $name ); ?>[address]" value="<?php echo esc_attr( $is_url ? substr( $target, 4 ) : '' ); ?>" placeholder="/art-filter/?sort=price" class="ms-sl-address" <?php echo $is_url ? '' : 'hidden'; ?>>
+            <input type="text" name="<?php echo esc_attr( $name ); ?>[address]" value="<?php echo esc_attr( $is_url ? (string) substr( $target, 4 ) : '' ); ?>" placeholder="Type or paste an address, e.g. /art-filter/?sort=price" class="ms-sl-address" aria-label="Address" <?php echo $is_url ? '' : 'hidden'; ?>>
             <span class="ms-sl-dest description"><?php echo esc_html( preg_replace( '#^https?://#', '', (string) monospace_short_links_dest( $target ) ) ); ?></span></label>
         <label class="ms-sl-f"><span><?php esc_html_e( 'Redirect', 'monospace-short-links' ); ?></span>
             <select name="<?php echo esc_attr( $name ); ?>[code]">

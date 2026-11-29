@@ -16,6 +16,9 @@
 if ( ! defined( 'ABSPATH' ) ) exit;
 
 return [
+    [ '2026-11-29', 'Artwork tools', 'Listing by voice is now a page on the site in the theme’s look (dark mode included), opened from the Artworks menu or the toolbar. Logged-in managers only.' ],
+    [ '2026-11-29', 'Behind the scenes', 'Voice recording is no longer tied to one company: the service that turns speech into words can be changed in the site settings file.' ],
+    [ '2026-11-26', 'Pages & links', 'Short links: a new link now shows the box for typing or pasting any address.' ],
     [ '2026-11-26', 'Market terminal', 'Every tap now answers at once: buttons press in, show a spinner and a bar moves across the top until the screen changes. While recording, the button counts the seconds.' ],
     [ '2026-11-26', 'Artwork tools', 'Listing by voice shows the same recording timer and progress spinners.' ],
     [ '2026-11-26', 'Market terminal', 'Selling by voice now records your voice and has it written down by a speech service: tap Record, talk, Stop and send. It replaces the iPhone’s unreliable web dictation.' ],
