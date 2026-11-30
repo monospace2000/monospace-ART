@@ -16,6 +16,7 @@
 if ( ! defined( 'ABSPATH' ) ) exit;
 
 return [
+    [ '2026-11-29', 'Behind the scenes', 'New Social screen in the admin: write one post with up to four pictures and alt text, preview it, and send it to Bluesky. Nothing is posted until you press the button.' ],
     [ '2026-11-29', 'Pages & links', 'Newsletter sign-up pop-up: the name and email fields and the Subscribe button show again (they had been missing since the pages were reorganized on November 16).' ],
     [ '2026-11-29', 'Artwork tools', 'Listing by voice is now a page on the site in the theme’s look (dark mode included), opened from the Artworks menu or the toolbar. Logged-in managers only.' ],
     [ '2026-11-29', 'Behind the scenes', 'Voice recording is no longer tied to one company: the service that turns speech into words can be changed in the site settings file.' ],

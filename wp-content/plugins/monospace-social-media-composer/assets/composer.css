@@ -1,0 +1,28 @@
+/* Social > New post: WordPress-native parts; two columns when there is room (iPad landscape, desktop), one on a phone */
+.msmc-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 1100px; margin: 0; padding: 0; border: 0; min-width: 0; }
+@media (min-width: 768px) {
+    .msmc-cols { grid-template-columns: minmax(0, 1fr) minmax(270px, 400px); align-items: start; }
+    .msmc-side { position: sticky; top: 46px; }
+}
+.msmc-write textarea, .msmc-write input[type="url"] { display: block; width: 100%; margin-top: 4px; font-size: 16px; } /* 16px: iOS does not zoom in */
+#msmc-images { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); margin: 0; }
+.msmc-image { background: #fff; border: 1px solid #c3c4c7; border-radius: 6px; padding: 10px; margin: 0; }
+.msmc-image img { display: block; width: 100%; height: 160px; object-fit: contain; background: #f6f7f7; margin-bottom: 8px; }
+.msmc-image textarea { margin-bottom: 4px; }
+.msmc-preview { max-width: 440px; background: #fff; border: 1px solid #c3c4c7; border-radius: 12px; padding: 14px; font-size: 15px; line-height: 1.4; }
+.msmc-who { font-weight: 600; margin-bottom: 6px; overflow-wrap: anywhere; }
+.msmc-preview-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msmc-preview-text span { color: #2271b1; }
+.msmc-preview-images { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 10px; }
+.msmc-preview-images:empty { display: none; }
+.msmc-preview-images img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
+.msmc-preview-images img:only-child { grid-column: 1 / -1; aspect-ratio: auto; }
+.msmc-count.is-over { color: #b32d2e; font-weight: 600; }
+.msmc-problems { color: #8a2424; }
+.msmc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.msmc-busy .spinner { float: none; margin: 0 4px 0 0; }
+.msmc-busy[hidden] { display: none; }
+@media (max-width: 782px) {
+    .msmc-actions .button { min-height: 44px; flex: 1 1 100%; }
+    .msmc-remove { min-height: 44px; }
+}
