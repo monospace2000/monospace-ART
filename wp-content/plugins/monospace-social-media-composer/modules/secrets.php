@@ -46,6 +46,22 @@ function msmc_bluesky_client() {
     return new MSMC_Bluesky( 'msmc_http', $a['handle'], $a['password'] );
 }
 
+/** [ 'page_id', 'page_name', 'token', 'checked' ] */
+function msmc_facebook_account() {
+    $s = (array) get_option( 'msmc_facebook', [] );
+    return [ 'page_id' => (string) ( $s['page_id'] ?? '' ), 'page_name' => (string) ( $s['page_name'] ?? '' ), 'token' => msmc_secret_get( 'facebook' ), 'checked' => (string) ( $s['checked'] ?? '' ) ];
+}
+
+function msmc_facebook_ready() {
+    $a = msmc_facebook_account();
+    return $a['page_id'] !== '' && $a['token'] !== '';
+}
+
+function msmc_facebook_client() {
+    $a = msmc_facebook_account();
+    return new MSMC_Facebook( 'msmc_http', $a['page_id'], $a['token'] );
+}
+
 /** The transport for the platform classes: WordPress' HTTP API, with timeouts and no redirects */
 function msmc_http( $method, $url, array $headers, $body ) {
     $r = wp_remote_request( $url, [ 'method' => $method, 'headers' => $headers, 'body' => $body, 'timeout' => 30, 'redirection' => 0 ] );

@@ -5,6 +5,7 @@
  *   _msmc_images   [ [ 'id' => attachment, 'alt' => text for this post ], ... ]
  *   _msmc_link     full address or ''
  *   _msmc_bluesky  [ 'state' => ''|'sending'|'sent'|'failed', 'rkey', 'uri', 'url', 'error', 'attempts', 'time' ]
+ *   _msmc_facebook the same, with 'message' and 'first' (what an earlier attempt sent, and when) instead of 'rkey'
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
@@ -23,22 +24,33 @@ register_post_type( 'msmc_post', [
 function msmc_get( $id ) {
     $p = get_post( (int) $id );
     if ( ! $p || $p->post_type !== 'msmc_post' || $p->post_status === 'trash' ) return null;
-    $state = (array) get_post_meta( $p->ID, '_msmc_bluesky', true );
-    return [
+    $post = [
         'id'      => $p->ID,
         'text'    => (string) $p->post_content,
         'images'  => array_values( array_filter( (array) get_post_meta( $p->ID, '_msmc_images', true ), function ( $i ) { return ! empty( $i['id'] ); } ) ),
         'link'    => (string) get_post_meta( $p->ID, '_msmc_link', true ),
-        'bluesky' => array_merge( [ 'state' => '', 'rkey' => '', 'uri' => '', 'url' => '', 'error' => '', 'attempts' => 0, 'time' => '' ], $state ),
         'date'    => $p->post_date,
     ];
+    foreach ( array_keys( msmc_platforms() ) as $key ) {
+        $post[ $key ] = array_merge( msmc_empty_state(), array_filter( (array) get_post_meta( $p->ID, '_msmc_' . $key, true ) ) );
+    }
+    return $post;
+}
+
+function msmc_empty_state() {
+    return [ 'state' => '', 'rkey' => '', 'message' => '', 'first' => 0, 'uri' => '', 'url' => '', 'error' => '', 'attempts' => 0, 'time' => '' ];
+}
+
+/** The services a post has reached */
+function msmc_sent_to( array $post ) {
+    return array_values( array_filter( array_keys( msmc_platforms() ), function ( $key ) use ( $post ) { return ( $post[ $key ]['state'] ?? '' ) === 'sent'; } ) );
 }
 
 /** Creates ($id 0) or updates a post; returns its id or a WP_Error. A sent post is never changed. */
 function msmc_save( $id, $text, array $images, $link ) {
     $old = $id ? msmc_get( $id ) : null;
     if ( $id && ! $old ) return new WP_Error( 'msmc', 'That post no longer exists.' );
-    if ( $old && $old['bluesky']['state'] === 'sent' ) return new WP_Error( 'msmc', 'That post was already sent and can’t be changed.' );
+    if ( $old && msmc_sent_to( $old ) ) return new WP_Error( 'msmc', 'That post was already sent and can’t be changed.' );
 
     // wp_insert_post() expects slashed data and runs content filters; the text is stored as typed
     $title = wp_trim_words( $text, 10, '…' );
@@ -56,6 +68,6 @@ function msmc_save( $id, $text, array $images, $link ) {
     return $new;
 }
 
-function msmc_set_state( $id, array $state ) {
-    update_post_meta( $id, '_msmc_bluesky', wp_slash( $state ) );
+function msmc_set_state( $id, $platform, array $state ) {
+    update_post_meta( $id, '_msmc_' . $platform, wp_slash( $state ) );
 }

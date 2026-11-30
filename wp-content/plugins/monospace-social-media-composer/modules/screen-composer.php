@@ -45,18 +45,37 @@ add_action( 'admin_post_msmc_compose', function () {
         exit;
     };
 
-    $saved = msmc_save( $id, $text, $images, $link );
-    if ( is_wp_error( $saved ) ) $back( 'error', $saved->get_error_message(), $id );
+    // Once a post has reached one service its content is fixed; it can still go to the others, as it is
+    $old = $id ? msmc_get( $id ) : null;
+    if ( $old && msmc_sent_to( $old ) ) {
+        $saved = $id;
+        list( $text, $link, $images ) = [ $old['text'], $old['link'], $old['images'] ];
+    } else {
+        $saved = msmc_save( $id, $text, $images, $link );
+        if ( is_wp_error( $saved ) ) $back( 'error', $saved->get_error_message(), $id );
+    }
 
     if ( ( $_POST['do'] ?? '' ) !== 'send' ) $back( 'success', 'Draft saved. Nothing has been posted.', $saved );
 
-    $problems = MSMC_Bluesky::problems( $text, $link, $images );
-    if ( $problems ) $back( 'error', 'Saved as a draft, not posted. ' . implode( ' ', $problems ), $saved );
+    $to = array_values( array_diff( array_intersect( array_keys( msmc_platforms() ), (array) wp_unslash( $_POST['to'] ?? [] ) ), msmc_sent_to( msmc_get( $saved ) ) ) );
+    if ( ! $to ) $back( 'error', 'Saved, not posted: no service was ticked.', $saved );
 
-    $sent = msmc_send_bluesky( $saved );
-    if ( is_wp_error( $sent ) ) $back( 'error', 'Not posted. ' . $sent->get_error_message(), $saved );
-    if ( $sent === 'already' ) $back( 'warning', 'An earlier attempt had already reached Bluesky, so nothing was posted again. Changes made since that attempt are not in the post: check it there.', 0, 'msmc-posts' );
-    $back( 'success', 'Posted to Bluesky.', 0, 'msmc-posts' );
+    // Everything is checked before anything is sent
+    $problems = [];
+    foreach ( $to as $platform ) $problems = array_merge( $problems, msmc_problems( $platform, $text, $link, $images ) );
+    if ( $problems ) $back( 'error', 'Saved as a draft, not posted. ' . implode( ' ', array_unique( $problems ) ), $saved );
+
+    $done = $already = $failed = [];
+    foreach ( $to as $platform ) {
+        $sent = msmc_send( $saved, $platform );
+        if ( is_wp_error( $sent ) ) $failed[] = msmc_platforms()[ $platform ] . ': ' . $sent->get_error_message();
+        elseif ( $sent === 'already' ) $already[] = $platform;
+        else $done[] = $platform;
+    }
+    $message = $done ? 'Posted to ' . msmc_names( $done ) . '. ' : '';
+    if ( $already ) $message .= 'An earlier attempt had already reached ' . msmc_names( $already ) . ', so nothing was posted there again. Changes made since that attempt are not in that post: check it there. ';
+    if ( $failed ) $back( 'error', $message . 'Not posted - ' . implode( ' ', $failed ), $saved );
+    $back( $already ? 'warning' : 'success', trim( $message ), 0, 'msmc-posts' );
 } );
 
 add_action( 'admin_post_msmc_trash', function () {
@@ -64,7 +83,7 @@ add_action( 'admin_post_msmc_trash', function () {
     $id = absint( $_GET['post'] ?? 0 );
     check_admin_referer( 'msmc_trash_' . $id );
     if ( msmc_get( $id ) ) wp_trash_post( $id );
-    set_transient( 'msmc_notice_' . get_current_user_id(), [ 'success', 'Removed from the list. Anything already on Bluesky stays there.' ], 60 );
+    set_transient( 'msmc_notice_' . get_current_user_id(), [ 'success', 'Removed from the list. Anything already posted stays where it is.' ], 60 );
     wp_safe_redirect( admin_url( 'admin.php?page=msmc-posts' ) );
     exit;
 } );
@@ -96,26 +115,32 @@ function msmc_composer_screen() {
     if ( ! current_user_can( 'manage_options' ) ) return;
     $id    = absint( $_GET['post'] ?? 0 );
     $post  = $id ? msmc_get( $id ) : null;
-    $post  = $post ?: [ 'id' => 0, 'text' => '', 'images' => [], 'link' => '', 'bluesky' => [ 'state' => '', 'url' => '', 'error' => '' ] ];
-    $sent  = $post['bluesky']['state'] === 'sent';
-    $ready = msmc_bluesky_ready();
-    $a     = msmc_bluesky_account();
+    $post  = $post ?: [ 'id' => 0, 'text' => '', 'images' => [], 'link' => '', 'bluesky' => msmc_empty_state(), 'facebook' => msmc_empty_state() ];
+    $names = msmc_platforms();
+    $sent  = msmc_sent_to( $post );
+    $ready = array_values( array_filter( array_keys( $names ), 'msmc_ready' ) );
+    $open  = array_values( array_diff( $ready, $sent ) ); // can still be posted to
+    $bsky  = msmc_bluesky_account();
+    $fb    = msmc_facebook_account();
+    $who   = [ 'bluesky' => $bsky['handle'] !== '' ? '@' . $bsky['handle'] : 'your account', 'facebook' => $fb['page_name'] !== '' ? $fb['page_name'] : 'your Page' ];
     ?>
     <div class="wrap msmc">
         <h1><?php echo $post['id'] ? 'Social post' : 'New social post'; ?></h1>
         <?php msmc_notice(); ?>
-        <?php if ( ! $ready ) : ?><div class="notice notice-info inline"><p>Bluesky is not connected yet, so you can write and save drafts but not post. <a href="<?php echo esc_url( admin_url( 'admin.php?page=msmc-connections' ) ); ?>">Connect Bluesky</a></p></div><?php endif; ?>
+        <?php if ( ! $ready ) : ?><div class="notice notice-info inline"><p>No service is connected yet, so you can write and save drafts but not post. <a href="<?php echo esc_url( admin_url( 'admin.php?page=msmc-connections' ) ); ?>">Connect one</a></p></div><?php endif; ?>
         <?php if ( $sent ) : ?>
-            <div class="notice notice-success inline"><p>This post was sent and can’t be changed. <a href="<?php echo esc_url( $post['bluesky']['url'] ); ?>" target="_blank" rel="noopener">See it on Bluesky</a></p></div>
-        <?php elseif ( $post['bluesky']['state'] === 'failed' ) : ?>
-            <div class="notice notice-error inline"><p>The last attempt failed: <?php echo esc_html( $post['bluesky']['error'] ); ?></p></div>
+            <div class="notice notice-success inline"><p>This post was sent and can’t be changed.
+                <?php foreach ( $sent as $key ) printf( ' <a href="%s" target="_blank" rel="noopener">See it on %s</a>', esc_url( $post[ $key ]['url'] ), esc_html( $names[ $key ] ) ); ?></p></div>
+        <?php endif; ?>
+        <?php foreach ( $names as $key => $name ) if ( $post[ $key ]['state'] === 'failed' ) : ?>
+            <div class="notice notice-error inline"><p>The last attempt on <?php echo esc_html( $name ); ?> failed: <?php echo esc_html( $post[ $key ]['error'] ); ?></p></div>
         <?php endif; ?>
 
-        <form id="msmc-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-max="<?php echo (int) MSMC_Bluesky::MAX_GRAPHEMES; ?>" data-images="<?php echo (int) MSMC_Bluesky::MAX_IMAGES; ?>">
+        <form id="msmc-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-max="<?php echo (int) MSMC_Bluesky::MAX_GRAPHEMES; ?>" data-images="<?php echo (int) MSMC_Bluesky::MAX_IMAGES; ?>" data-sent="<?php echo $sent ? '1' : '0'; ?>">
             <input type="hidden" name="action" value="msmc_compose">
             <input type="hidden" name="id" value="<?php echo (int) $post['id']; ?>">
             <?php wp_nonce_field( 'msmc_compose' ); ?>
-            <fieldset class="msmc-cols" <?php disabled( $sent ); ?>>
+            <fieldset class="msmc-cols" <?php disabled( (bool) $sent ); ?>>
                 <div class="msmc-write">
                     <p><label for="msmc-text"><strong>Text</strong></label>
                     <textarea id="msmc-text" name="text" rows="7" placeholder="What do you want to say? Hashtags and addresses become links."><?php echo esc_textarea( $post['text'] ); ?></textarea></p>
@@ -133,21 +158,32 @@ function msmc_composer_screen() {
                 </div>
 
                 <div class="msmc-side">
-                    <p><strong>Preview: Bluesky</strong></p>
-                    <div class="msmc-preview" aria-live="polite">
-                        <div class="msmc-who"><?php echo esc_html( $a['handle'] !== '' ? '@' . $a['handle'] : 'your account' ); ?></div>
-                        <div class="msmc-preview-text"></div>
-                        <div class="msmc-preview-images"></div>
+                    <?php foreach ( $names as $key => $name ) : ?>
+                    <div class="msmc-block" data-platform="<?php echo esc_attr( $key ); ?>">
+                        <p><strong>Preview: <?php echo esc_html( $name ); ?></strong></p>
+                        <div class="msmc-preview" aria-live="polite">
+                            <div class="msmc-who"><?php echo esc_html( $who[ $key ] ); ?></div>
+                            <div class="msmc-preview-text"></div>
+                            <div class="msmc-preview-images"></div>
+                        </div>
+                        <?php if ( $key === 'bluesky' ) : ?><p class="msmc-count"></p><?php endif; ?>
                     </div>
-                    <p class="msmc-count"></p>
+                    <?php endforeach; ?>
                     <ul class="msmc-problems"></ul>
                 </div>
             </fieldset>
 
-            <?php if ( ! $sent ) : ?>
+            <?php if ( ! $sent || $open ) : ?>
+            <p class="msmc-to"><strong>Post to</strong>
+                <?php foreach ( $names as $key => $name ) :
+                    if ( in_array( $key, $sent, true ) ) continue; ?>
+                    <label><input type="checkbox" name="to[]" value="<?php echo esc_attr( $key ); ?>" data-name="<?php echo esc_attr( $name ); ?>" <?php checked( in_array( $key, $open, true ) && ! $sent ); disabled( ! in_array( $key, $open, true ) ); ?>>
+                        <?php echo esc_html( $name ); ?><?php if ( ! in_array( $key, $ready, true ) ) echo ' (not connected)'; ?></label>
+                <?php endforeach; ?>
+            </p>
             <p class="msmc-actions">
-                <button type="submit" class="button button-primary" name="do" value="send" <?php disabled( ! $ready ); ?> data-ready="<?php echo $ready ? '1' : '0'; ?>">Post to Bluesky</button>
-                <button type="submit" class="button" name="do" value="draft">Save draft</button>
+                <button type="submit" class="button button-primary" name="do" value="send" <?php disabled( ! $open ); ?> data-ready="<?php echo $open ? '1' : '0'; ?>">Post now</button>
+                <?php if ( ! $sent ) : ?><button type="submit" class="button" name="do" value="draft">Save draft</button><?php endif; ?>
                 <span class="msmc-busy" hidden><span class="spinner is-active"></span> <span></span></span>
             </p>
             <?php endif; ?>
@@ -168,11 +204,10 @@ function msmc_list_screen() {
         <?php msmc_notice(); ?>
         <?php if ( ! $query->posts ) : ?><p>No posts yet.</p><?php else : ?>
         <table class="widefat striped">
-            <thead><tr><th>Post</th><th>Bluesky</th></tr></thead>
+            <thead><tr><th>Post</th><?php foreach ( msmc_platforms() as $name ) echo '<th>' . esc_html( $name ) . '</th>'; ?></tr></thead>
             <tbody>
             <?php foreach ( $query->posts as $p ) :
                 $post  = msmc_get( $p->ID );
-                $b     = $post['bluesky'];
                 $edit  = admin_url( 'admin.php?page=msmc&post=' . $p->ID );
                 $trash = wp_nonce_url( admin_url( 'admin-post.php?action=msmc_trash&post=' . $p->ID ), 'msmc_trash_' . $p->ID );
                 ?>
@@ -180,21 +215,23 @@ function msmc_list_screen() {
                     <td>
                         <strong><a href="<?php echo esc_url( $edit ); ?>"><?php echo esc_html( $p->post_title ); ?></a></strong>
                         <div class="row-actions visible">
-                            <a href="<?php echo esc_url( $edit ); ?>"><?php echo $b['state'] === 'sent' ? 'View' : 'Edit'; ?></a> |
+                            <a href="<?php echo esc_url( $edit ); ?>"><?php echo msmc_sent_to( $post ) ? 'View' : 'Edit'; ?></a> |
                             <a class="submitdelete" style="color:#b32d2e" href="<?php echo esc_url( $trash ); ?>">Remove from list</a>
                         </div>
                     </td>
+                    <?php foreach ( msmc_platforms() as $key => $name ) : $s = $post[ $key ]; ?>
                     <td>
-                        <?php if ( $b['state'] === 'sent' ) : ?>
-                            <a href="<?php echo esc_url( $b['url'] ); ?>" target="_blank" rel="noopener">Sent</a><br><?php echo esc_html( mysql2date( 'M j, Y g:i a', $b['time'] ) ); ?>
-                        <?php elseif ( $b['state'] === 'failed' ) : ?>
-                            <span style="color:#b32d2e">Failed</span><br><?php echo esc_html( $b['error'] ); ?>
-                        <?php elseif ( $b['state'] === 'sending' ) : ?>
-                            Not confirmed - open it and press Post again (it will not post twice)
+                        <?php if ( $s['state'] === 'sent' ) : ?>
+                            <a href="<?php echo esc_url( $s['url'] ); ?>" target="_blank" rel="noopener">Sent</a><br><?php echo esc_html( mysql2date( 'M j, Y g:i a', $s['time'] ) ); ?>
+                        <?php elseif ( $s['state'] === 'failed' ) : ?>
+                            <span style="color:#b32d2e">Failed</span><br><?php echo esc_html( $s['error'] ); ?>
+                        <?php elseif ( $s['state'] === 'sending' ) : ?>
+                            Not confirmed - open it and press Post now again (it will not post twice)
                         <?php else : ?>
-                            Draft
+                            <?php echo msmc_sent_to( $post ) ? 'Not sent' : 'Draft'; ?>
                         <?php endif; ?>
                     </td>
+                    <?php endforeach; ?>
                 </tr>
             <?php endforeach; ?>
             </tbody>

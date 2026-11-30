@@ -1,46 +1,63 @@
 <?php
 /**
- * Sending one post to Bluesky, once. Only ever started by the owner pressing Post.
- * A lock stops two sends running together; the record key is stored before sending, so an attempt that timed out but
- * did arrive is found again instead of posted twice - the owner is told, since edits made after that attempt are not in it.
+ * Sending one post to one service, once. Only ever started by the owner pressing Post.
+ * A lock stops two sends running together. Before a second attempt the service is asked whether the first one arrived
+ * (Bluesky: the record key stored before sending; Facebook: a recent post with the same text), so a request that timed
+ * out is not posted twice - the owner is told, since edits made after that attempt are not in it.
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
 /** True, 'already' (an earlier attempt had arrived), or a WP_Error in plain words */
-function msmc_send_bluesky( $id ) {
+function msmc_send( $id, $platform ) {
     $post = msmc_get( $id );
     if ( ! $post ) return new WP_Error( 'msmc', 'That post no longer exists.' );
-    $state = $post['bluesky'];
-    if ( $state['state'] === 'sent' ) return new WP_Error( 'msmc', 'That post was already sent.' );
-    if ( ! msmc_bluesky_ready() ) return new WP_Error( 'msmc', 'Bluesky is not set up yet (Social → Connections).' );
+    $name  = msmc_platforms()[ $platform ];
+    $state = $post[ $platform ];
+    if ( $state['state'] === 'sent' ) return new WP_Error( 'msmc', 'That post was already sent to ' . $name . '.' );
+    if ( ! msmc_ready( $platform ) ) return new WP_Error( 'msmc', $name . ' is not set up yet (Social → Connections).' );
 
     // add_option() fails when the lock exists; a lock older than 5 minutes belongs to a request that died
-    $lock = 'msmc_lock_' . (int) $id;
+    $lock = 'msmc_lock_' . (int) $id . '_' . $platform;
     if ( (int) get_option( $lock ) < time() - 300 ) delete_option( $lock );
     if ( ! add_option( $lock, time(), '', false ) ) return new WP_Error( 'msmc', 'This post is being sent right now.' );
 
     try {
+        $max    = $platform === 'facebook' ? MSMC_Facebook::MAX_BLOB : MSMC_Bluesky::MAX_BLOB;
         $images = [];
         foreach ( $post['images'] as $image ) {
-            $jpeg = msmc_image_jpeg( (int) $image['id'] );
+            $jpeg = msmc_image_jpeg( (int) $image['id'], 2000, $max );
             if ( is_wp_error( $jpeg ) ) throw new RuntimeException( $jpeg->get_error_message() );
             $images[] = $jpeg + [ 'alt' => (string) ( $image['alt'] ?? '' ) ];
         }
 
-        if ( $state['rkey'] === '' ) $state['rkey'] = MSMC_Bluesky::new_rkey();
+        $sent = null;
+        if ( $platform === 'facebook' ) {
+            if ( $state['first'] && ( $sent = msmc_facebook_client()->find( $state['message'], (int) $state['first'] ) ) ) $sent['already'] = true;
+            if ( ! $sent ) {
+                $state['message'] = MSMC_Facebook::message( $post['text'], $post['link'], (bool) $images );
+                // A post without text can't be recognized later, so it is never taken for an earlier one
+                $state['first'] = $state['message'] === '' ? 0 : ( $state['first'] ?: time() );
+            }
+        } elseif ( $state['rkey'] === '' ) {
+            $state['rkey'] = MSMC_Bluesky::new_rkey();
+        }
         $state['state']    = 'sending';
         $state['error']    = '';
         $state['attempts'] = (int) $state['attempts'] + 1;
         $state['time']     = current_time( 'mysql' );
-        msmc_set_state( $id, $state );
+        msmc_set_state( $id, $platform, $state );
 
-        $sent = msmc_bluesky_client()->publish( $post['text'], $post['link'], $images, $state['rkey'] );
+        if ( ! $sent ) {
+            $sent = $platform === 'facebook'
+                ? msmc_facebook_client()->publish( $post['text'], $post['link'], $images )
+                : msmc_bluesky_client()->publish( $post['text'], $post['link'], $images, $state['rkey'] );
+        }
 
-        msmc_set_state( $id, array_merge( $state, [ 'state' => 'sent', 'uri' => $sent['uri'], 'url' => $sent['url'], 'time' => current_time( 'mysql' ) ] ) );
+        msmc_set_state( $id, $platform, array_merge( $state, [ 'state' => 'sent', 'uri' => $sent['uri'], 'url' => $sent['url'], 'time' => current_time( 'mysql' ) ] ) );
         $result = empty( $sent['already'] ) ? true : 'already';
     } catch ( Throwable $e ) {
-        msmc_set_state( $id, array_merge( $state, [ 'state' => 'failed', 'error' => $e->getMessage(), 'time' => current_time( 'mysql' ) ] ) );
+        msmc_set_state( $id, $platform, array_merge( $state, [ 'state' => 'failed', 'error' => $e->getMessage(), 'time' => current_time( 'mysql' ) ] ) );
         $result = new WP_Error( 'msmc', $e->getMessage() );
     }
     delete_option( $lock );

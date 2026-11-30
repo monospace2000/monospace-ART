@@ -2,7 +2,7 @@
 .msmc-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 1100px; margin: 0; padding: 0; border: 0; min-width: 0; }
 @media (min-width: 768px) {
     .msmc-cols { grid-template-columns: minmax(0, 1fr) minmax(270px, 400px); align-items: start; }
-    .msmc-side { position: sticky; top: 46px; }
+    .msmc-side { position: sticky; top: 46px; max-height: calc(100vh - 60px); overflow: auto; }
 }
 .msmc-write textarea, .msmc-write input[type="url"] { display: block; width: 100%; margin-top: 4px; font-size: 16px; } /* 16px: iOS does not zoom in */
 #msmc-images { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); margin: 0; }
@@ -17,6 +17,8 @@
 .msmc-preview-images:empty { display: none; }
 .msmc-preview-images img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
 .msmc-preview-images img:only-child { grid-column: 1 / -1; aspect-ratio: auto; }
+.msmc-block[hidden] { display: none; }
+.msmc-to { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
 .msmc-count.is-over { color: #b32d2e; font-weight: 600; }
 .msmc-problems { color: #8a2424; }
 .msmc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -25,4 +27,5 @@
 @media (max-width: 782px) {
     .msmc-actions .button { min-height: 44px; flex: 1 1 100%; }
     .msmc-remove { min-height: 44px; }
+    .msmc-to label { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
 }

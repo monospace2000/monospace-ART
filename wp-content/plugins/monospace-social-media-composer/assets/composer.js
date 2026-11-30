@@ -34,21 +34,38 @@ jQuery(function ($) {
         }
         el.appendChild(document.createTextNode(text.slice(at)));
     }
+    // The same rule as MSMC_Facebook::message(): the link joins the text only when there are pictures (else it is a card)
+    function facebook() {
+        var text = $('#msmc-text').val().replace(/\r\n?/g, '\n').trim();
+        var link = $('#msmc-link').val().trim();
+        if (link && $list.children().length && text.toLowerCase().indexOf(label(link).toLowerCase()) === -1) text += (text ? '\n\n' : '') + link;
+        return text;
+    }
+    // Ticked services; a sent post has no ticks left to look at
+    function chosen() {
+        return $form.find('input[name="to[]"]:checked').map(function () { return this.value; }).get();
+    }
     function problems() {
-        var out = [], text = composed(), $rows = $list.children();
+        var out = [], text = composed(), $rows = $list.children(), to = chosen();
         if (!text && !$rows.length) out.push('The post is empty.');
-        if (length(text) > max) out.push('Too long for Bluesky.');
+        if (to.indexOf('bluesky') > -1 && length(text) > max) out.push('Too long for Bluesky.');
         $rows.each(function (i) {
             if (!$(this).find('textarea').val().trim()) out.push('Picture ' + (i + 1) + ' has no alt text.');
         });
         return out;
     }
     function update() {
-        var text = composed(), n = length(text);
-        paint($('.msmc-preview-text')[0], text);
+        var text = composed(), n = length(text), to = chosen();
+        paint($('[data-platform="bluesky"] .msmc-preview-text')[0], text);
+        paint($('[data-platform="facebook"] .msmc-preview-text')[0], facebook());
+        // Only the ticked services' previews; with nothing to tick (or a sent post), all of them
+        $('.msmc-block').each(function () { this.hidden = to.length > 0 && to.indexOf(this.getAttribute('data-platform')) === -1; });
         $('.msmc-count').text(n + ' of ' + max + ' characters').toggleClass('is-over', n > max);
         var $images = $('.msmc-preview-images').empty();
-        $list.find('img').each(function () { $('<img alt="">').attr('src', this.getAttribute('src')).appendTo($images); });
+        $images.each(function () {
+            var box = this;
+            $list.find('img').each(function () { $('<img alt="">').attr('src', this.getAttribute('src')).appendTo(box); });
+        });
         var found = problems(), $p = $('.msmc-problems').empty();
         // An empty form is not a mistake yet
         if (text || $list.children().length) found.forEach(function (t) { $('<li>').text(t).appendTo($p); });
@@ -79,21 +96,24 @@ jQuery(function ($) {
     });
     $list.on('click', '.msmc-remove', function () { $(this).closest('li').remove(); update(); });
     $form.on('input', 'textarea, input[type="url"]', update);
+    $form.on('change', 'input[name="to[]"]', update);
 
     $form.on('submit', function (e) {
         var button = e.originalEvent && e.originalEvent.submitter;
         var send = !!button && button.value === 'send';
         if (sending) { e.preventDefault(); return; }
+        var names = $form.find('input[name="to[]"]:checked').map(function () { return $(this).data('name'); }).get().join(' and ');
         if (send) {
-            var found = problems();
+            // A sent post can't be edited, so only the server checks it again
+            var found = !names ? ['Tick at least one service.'] : (+$form.data('sent') ? [] : problems());
             if (found.length) { e.preventDefault(); window.alert(found.join('\n')); return; }
-            if (!window.confirm('Post this to Bluesky now? It will be public.')) { e.preventDefault(); return; }
+            if (!window.confirm('Post this to ' + names + ' now? It will be public.')) { e.preventDefault(); return; }
         }
         sending = true;
         // The button's name and value are lost when it is disabled, so carry the choice in a field
         $('<input type="hidden" name="do">').val(send ? 'send' : 'draft').appendTo($form);
         $('.msmc-actions .button').prop('disabled', true);
-        $('.msmc-busy').prop('hidden', false).children().last().text(send ? 'Posting to Bluesky…' : 'Saving…');
+        $('.msmc-busy').prop('hidden', false).children().last().text(send ? 'Posting to ' + names + '…' : 'Saving…');
     });
     // Coming back with the Back button: usable again
     $(window).on('pageshow', function (e) {

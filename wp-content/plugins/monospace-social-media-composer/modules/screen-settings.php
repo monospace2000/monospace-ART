@@ -1,6 +1,6 @@
 <?php
 /**
- * Social > Connections: the Bluesky handle and app password, with a sign-in test. Admin UI style (CLAUDE.md):
+ * Social > Connections: the Bluesky handle and app password, and the Facebook Page, each with a check on saving. Admin UI style (CLAUDE.md):
  * WP-native parts, a folding panel that starts closed with a state chip.
  */
 
@@ -43,6 +43,65 @@ add_action( 'admin_post_msmc_settings', function () {
     exit;
 } );
 
+add_action( 'admin_post_msmc_facebook', function () {
+    if ( ! current_user_can( 'manage_options' ) ) wp_die( 'Not allowed.' );
+    check_admin_referer( 'msmc_facebook' );
+
+    $field = function ( $name ) { return trim( sanitize_text_field( wp_unslash( $_POST[ $name ] ?? '' ) ) ); };
+
+    if ( ! empty( $_POST['disconnect'] ) ) {
+        msmc_secret_set( 'facebook', '' );
+        delete_option( 'msmc_facebook' );
+        $notice = [ 'success', 'Disconnected: the Page and its token are removed from this site.' ];
+    } elseif ( ! preg_match( '/^\d+$/', $field( 'app_id' ) ) || $field( 'app_secret' ) === '' || $field( 'user_token' ) === '' ) {
+        $notice = [ 'error', 'Fill in the app ID (digits), the app secret and the access token. Nothing was saved.' ];
+    } else {
+        try {
+            $page = ( new MSMC_Facebook( 'msmc_http' ) )->connect( $field( 'app_id' ), $field( 'app_secret' ), $field( 'user_token' ), $field( 'page_name' ) );
+            msmc_secret_set( 'facebook', $page['token'] );
+            update_option( 'msmc_facebook', [ 'page_id' => $page['id'], 'page_name' => $page['name'], 'checked' => current_time( 'Y-m-d H:i' ) ], false );
+            $notice = [ 'success', 'Connected to the Page ' . $page['name'] . '. Nothing was posted.' ];
+        } catch ( Throwable $e ) {
+            $notice = [ 'error', $e->getMessage() . ' Nothing was saved.' ];
+        }
+    }
+    set_transient( 'msmc_notice_' . get_current_user_id(), $notice, 60 );
+    wp_safe_redirect( admin_url( 'admin.php?page=msmc-connections' ) );
+    exit;
+} );
+
+/** The Facebook panel, a form of its own */
+function msmc_facebook_panel() {
+    $a     = msmc_facebook_account();
+    $ready = msmc_facebook_ready();
+    ?>
+    <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+        <input type="hidden" name="action" value="msmc_facebook">
+        <?php wp_nonce_field( 'msmc_facebook' ); ?>
+        <div class="lm-areas"><div class="lm-panels">
+            <details class="lm-panel" data-panel="facebook">
+                <summary>
+                    <span class="lm-t">Facebook</span>
+                    <span class="lm-chip <?php echo $ready ? 'is-on' : 'is-empty'; ?>"><?php echo $ready ? 'Connected' : 'Not set up'; ?></span>
+                    <span class="lm-sub"><?php echo esc_html( $ready ? $a['page_name'] . ' · connected ' . $a['checked'] : 'Connect your Facebook Page' ); ?></span>
+                </summary>
+                <div class="lm-body">
+                    <p><label>App ID<br><input type="text" name="app_id" class="regular-text" inputmode="numeric" autocomplete="off"></label></p>
+                    <p><label>App secret<br><input type="password" name="app_secret" class="regular-text" autocomplete="new-password"></label></p>
+                    <p><label>Access token from Graph API Explorer<br><input type="password" name="user_token" class="regular-text" autocomplete="new-password"></label></p>
+                    <p><label>Page name (only if you manage more than one)<br><input type="text" name="page_name" class="regular-text" autocomplete="off"></label></p>
+                    <p class="description">The app ID and secret are under your app’s settings at developers.facebook.com. In Graph API Explorer pick that app, add pages_show_list, pages_read_engagement, pages_manage_posts and business_management (without it a Page in a business portfolio may not be found), then generate the token and tick your Page. The app must be published, or only you see what it posts. Only the Page’s own token is kept, encrypted; the secret and your token are used once and not saved.</p>
+                    <p>
+                        <button type="submit" class="button button-primary">Connect Page</button>
+                        <?php if ( $ready ) : ?><button type="submit" class="button button-link-delete" name="disconnect" value="1">Disconnect</button><?php endif; ?>
+                    </p>
+                </div>
+            </details>
+        </div></div>
+    </form>
+    <?php
+}
+
 /** The one-time message after a redirect */
 function msmc_notice() {
     $key    = 'msmc_notice_' . get_current_user_id();
@@ -84,7 +143,8 @@ function msmc_settings_screen() {
                 </details>
             </div></div>
         </form>
-        <p class="description">Facebook, Instagram, Threads, LinkedIn, Pinterest and TikTok are not built yet.</p>
+        <?php msmc_facebook_panel(); ?>
+        <p class="description">Instagram, Threads, LinkedIn, Pinterest and TikTok are not built yet.</p>
     </div>
     <?php
 }
