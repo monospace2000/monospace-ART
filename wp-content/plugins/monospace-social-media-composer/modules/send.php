@@ -61,7 +61,7 @@ function msmc_send( $id, $platform ) {
         } elseif ( ! $sent ) {
             $sent = $platform === 'facebook'
                 ? msmc_facebook_client()->publish( $post['text'], $post['link'], $images )
-                : msmc_bluesky_client()->publish( $post['text'], $post['link'], $images, $state['rkey'] );
+                : msmc_bluesky_client()->publish( msmc_text_for( 'bluesky', $post ), $post['link'], $images, $state['rkey'] );
         }
 
         msmc_set_state( $id, $platform, array_merge( $state, [ 'state' => 'sent', 'uri' => $sent['uri'], 'url' => $sent['url'], 'time' => current_time( 'mysql' ) ] ) );

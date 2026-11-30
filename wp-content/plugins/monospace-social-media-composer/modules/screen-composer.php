@@ -27,6 +27,7 @@ add_action( 'admin_post_msmc_compose', function () {
 
     $id   = absint( $_POST['id'] ?? 0 );
     $text = trim( str_replace( "\r\n", "\n", wp_check_invalid_utf8( (string) wp_unslash( $_POST['text'] ?? '' ) ) ) );
+    $short = trim( str_replace( "\r\n", "\n", wp_check_invalid_utf8( (string) wp_unslash( $_POST['bluesky_text'] ?? '' ) ) ) );
     $link = esc_url_raw( trim( (string) wp_unslash( $_POST['link'] ?? '' ) ), [ 'http', 'https' ] );
 
     $images = [];
@@ -49,9 +50,9 @@ add_action( 'admin_post_msmc_compose', function () {
     $old = $id ? msmc_get( $id ) : null;
     if ( $old && msmc_sent_to( $old ) ) {
         $saved = $id;
-        list( $text, $link, $images ) = [ $old['text'], $old['link'], $old['images'] ];
+        list( $text, $link, $images, $short ) = [ $old['text'], $old['link'], $old['images'], $old['bluesky_text'] ];
     } else {
-        $saved = msmc_save( $id, $text, $images, $link );
+        $saved = msmc_save( $id, $text, $images, $link, $short );
         if ( is_wp_error( $saved ) ) $back( 'error', $saved->get_error_message(), $id );
     }
 
@@ -62,7 +63,7 @@ add_action( 'admin_post_msmc_compose', function () {
 
     // Everything is checked before anything is sent
     $problems = [];
-    foreach ( $to as $platform ) $problems = array_merge( $problems, msmc_problems( $platform, $text, $link, $images ) );
+    foreach ( $to as $platform ) $problems = array_merge( $problems, msmc_problems( $platform, msmc_text_for( $platform, [ 'text' => $text, 'bluesky_text' => $short ] ), $link, $images ) );
     if ( $problems ) $back( 'error', 'Saved as a draft, not posted. ' . implode( ' ', array_unique( $problems ) ), $saved );
 
     $done = $already = $failed = [];
@@ -116,7 +117,7 @@ function msmc_composer_screen() {
     $id    = absint( $_GET['post'] ?? 0 );
     $post  = $id ? msmc_get( $id ) : null;
     $names = msmc_platforms();
-    $post  = $post ?: [ 'id' => 0, 'text' => '', 'images' => [], 'link' => '' ] + array_fill_keys( array_keys( $names ), msmc_empty_state() );
+    $post  = $post ?: [ 'id' => 0, 'text' => '', 'images' => [], 'link' => '', 'bluesky_text' => '' ] + array_fill_keys( array_keys( $names ), msmc_empty_state() );
     $sent  = msmc_sent_to( $post );
     $ready = array_values( array_filter( array_keys( $names ), 'msmc_ready' ) );
     $open  = array_values( array_diff( $ready, $sent ) ); // can still be posted to
@@ -145,6 +146,9 @@ function msmc_composer_screen() {
                 <div class="msmc-write">
                     <p><label for="msmc-text"><strong>Text</strong></label>
                     <textarea id="msmc-text" name="text" rows="7" placeholder="What do you want to say? Hashtags and addresses become links."><?php echo esc_textarea( $post['text'] ); ?></textarea></p>
+
+                    <p class="msmc-short-text" <?php if ( $post['bluesky_text'] === '' ) echo 'hidden'; ?>><label for="msmc-bsky"><strong>Shorter text for Bluesky</strong> (<span class="msmc-bsky-count"></span>)</label>
+                    <textarea id="msmc-bsky" name="bluesky_text" rows="4" placeholder="Bluesky takes <?php echo (int) MSMC_Bluesky::MAX_GRAPHEMES; ?> characters, the link included. Only Bluesky gets this; leave it empty to use the text above."><?php echo esc_textarea( $post['bluesky_text'] ); ?></textarea></p>
 
                     <p><label for="msmc-link"><strong>Link</strong> (optional)</label>
                     <input type="url" id="msmc-link" name="link" value="<?php echo esc_attr( $post['link'] ); ?>" placeholder="https://" list="msmc-short" autocapitalize="none">

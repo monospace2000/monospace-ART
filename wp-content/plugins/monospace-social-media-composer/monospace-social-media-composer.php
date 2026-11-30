@@ -2,8 +2,8 @@
 /**
  * Plugin Name: monospace ART - Social Media Composer
  * Update URI: false
- * Description: Write one post, check how it will look, and send it. Posts to Bluesky, a Facebook Page and Instagram (text, up to 4 pictures with alt text, a link, hashtags). Nothing is ever posted by itself. Screens under Social.
- * Version: 0.3.0
+ * Description: Write one post, check how it will look, and send it. Posts to Bluesky, a Facebook Page and Instagram (text, up to 4 pictures with alt text, a link, hashtags, a shorter text for Bluesky). Nothing is ever posted by itself. Screens under Social.
+ * Version: 0.4.0
  * Author: Hens Breet
  *
  * A feature plugin (ARCHITECTURE.md): depends only on monospace ART - Core; deactivated, it is gone from the whole site.

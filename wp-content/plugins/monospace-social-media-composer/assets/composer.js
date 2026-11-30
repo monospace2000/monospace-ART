@@ -14,11 +14,15 @@ jQuery(function ($) {
         return url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, '');
     }
     // The same rule as MSMC_Bluesky::compose(): the link on its own paragraph unless the text already holds it
-    function composed() {
-        var text = $('#msmc-text').val().replace(/\r\n?/g, '\n').trim();
+    function composed(source) {
+        var text = $(source || '#msmc-text').val().replace(/\r\n?/g, '\n').trim();
         var link = $('#msmc-link').val().trim();
         if (link && text.toLowerCase().indexOf(label(link).toLowerCase()) === -1) text += (text ? '\n\n' : '') + label(link);
         return text;
+    }
+    // What Bluesky gets: its own shorter text when there is one (msmc_text_for())
+    function bluesky() {
+        return composed($('#msmc-bsky').val().trim() ? '#msmc-bsky' : '#msmc-text');
     }
     function paint(el, text) {
         el.textContent = '';
@@ -41,16 +45,17 @@ jQuery(function ($) {
         if (link && $list.children().length && text.toLowerCase().indexOf(label(link).toLowerCase()) === -1) text += (text ? '\n\n' : '') + link;
         return text;
     }
-    // The same rule as MSMC_Instagram::message(): a link can't be clicked there, so the caption says where it is
+    // The same rule as MSMC_Instagram::message(): the address goes into the caption as it is
     function instagram() {
         var text = $('#msmc-text').val().replace(/\r\n?/g, '\n').trim();
-        if ($('#msmc-link').val().trim() && text.toLowerCase().indexOf('link in bio') === -1) text += (text ? '\n\n' : '') + 'Link in bio.';
+        var link = $('#msmc-link').val().trim();
+        if (link && text.toLowerCase().indexOf(label(link).toLowerCase()) === -1) text += (text ? '\n\n' : '') + link;
         return text;
     }
     // Every picture whole, in the shape of the first (kept between 4:5 and 1.91:1), as MSMC_Instagram::frame() sends it
     function frames() {
         var $box = $('.msmc-frames').empty(), $imgs = $list.find('img'), notes = [];
-        if ($('#msmc-link').val().trim()) notes.push('Instagram doesn’t make links clickable, so the link is left out and the caption says where to find it.');
+        if ($('#msmc-link').val().trim()) notes.push('Instagram shows the address but doesn’t make it clickable.');
         var first = $imgs[0];
         if (first && first.naturalWidth) {
             var ratio = Math.min(1.91, Math.max(0.8, first.naturalWidth / first.naturalHeight)), bordered = false;
@@ -72,15 +77,21 @@ jQuery(function ($) {
         if (!text && !$rows.length) out.push('The post is empty.');
         if (to.indexOf('instagram') > -1 && !$rows.length) out.push('Instagram needs at least one picture (or untick Instagram).');
         if (to.indexOf('instagram') > -1 && length(instagram()) > 2200) out.push('Too long for Instagram (2,200 characters).');
-        if (to.indexOf('bluesky') > -1 && length(text) > max) out.push('Too long for Bluesky.');
+        if (to.indexOf('bluesky') > -1 && length(bluesky()) > max) out.push('Too long for Bluesky: write a shorter text for it, or untick Bluesky.');
         $rows.each(function (i) {
             if (!$(this).find('textarea').val().trim()) out.push('Picture ' + (i + 1) + ' has no alt text.');
         });
         return out;
     }
     function update() {
-        var text = composed(), n = length(text), to = chosen();
-        paint($('[data-platform="bluesky"] .msmc-preview-text')[0], text);
+        var text = composed(), short = bluesky(), n = length(short), to = chosen();
+        paint($('[data-platform="bluesky"] .msmc-preview-text')[0], short);
+        // The box for a shorter text appears when the text is too long for Bluesky, and stays while it holds something
+        // (not while Bluesky is unticked; before it is connected, drafts still get the box)
+        var $tick = $form.find('input[name="to[]"][value="bluesky"]');
+        var wanted = (!$tick.length || $tick.prop('disabled') || $tick.prop('checked')) && (length(text) > max || !!$('#msmc-bsky').val());
+        $('.msmc-short-text').prop('hidden', !wanted && !$('#msmc-bsky').is(':focus'));
+        $('.msmc-bsky-count').text(n + ' of ' + max + ' characters').toggleClass('is-over', n > max);
         paint($('[data-platform="facebook"] .msmc-preview-text')[0], facebook());
         paint($('[data-platform="instagram"] .msmc-preview-text')[0], instagram());
         frames();

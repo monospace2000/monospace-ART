@@ -25,7 +25,8 @@
 .msmc-note[hidden] { display: none; }
 .msmc-block[hidden] { display: none; }
 .msmc-to { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
-.msmc-count.is-over { color: #b32d2e; font-weight: 600; }
+.msmc-short-text[hidden] { display: none; }
+.msmc-count.is-over, .msmc-bsky-count.is-over { color: #b32d2e; font-weight: 600; }
 .msmc-problems { color: #8a2424; }
 .msmc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .msmc-busy .spinner { float: none; margin: 0 4px 0 0; }

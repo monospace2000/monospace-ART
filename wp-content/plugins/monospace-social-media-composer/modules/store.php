@@ -4,6 +4,7 @@
  *   post_content   the text
  *   _msmc_images   [ [ 'id' => attachment, 'alt' => text for this post ], ... ]
  *   _msmc_link     full address or ''
+ *   _msmc_bluesky_text  a shorter text for Bluesky only, '' = the same text as everywhere
  *   _msmc_bluesky  [ 'state' => ''|'sending'|'sent'|'failed', 'rkey', 'uri', 'url', 'error', 'attempts', 'time' ]
  *   _msmc_facebook the same, with 'message' and 'first' (what an earlier attempt sent, and when) instead of 'rkey'
  *   _msmc_instagram the same; 'rkey' holds the container id stored just before publishing, 'first' when
@@ -30,6 +31,7 @@ function msmc_get( $id ) {
         'text'    => (string) $p->post_content,
         'images'  => array_values( array_filter( (array) get_post_meta( $p->ID, '_msmc_images', true ), function ( $i ) { return ! empty( $i['id'] ); } ) ),
         'link'    => (string) get_post_meta( $p->ID, '_msmc_link', true ),
+        'bluesky_text' => (string) get_post_meta( $p->ID, '_msmc_bluesky_text', true ),
         'date'    => $p->post_date,
     ];
     foreach ( array_keys( msmc_platforms() ) as $key ) {
@@ -48,7 +50,7 @@ function msmc_sent_to( array $post ) {
 }
 
 /** Creates ($id 0) or updates a post; returns its id or a WP_Error. A sent post is never changed. */
-function msmc_save( $id, $text, array $images, $link ) {
+function msmc_save( $id, $text, array $images, $link, $bluesky_text = '' ) {
     $old = $id ? msmc_get( $id ) : null;
     if ( $id && ! $old ) return new WP_Error( 'msmc', 'That post no longer exists.' );
     if ( $old && msmc_sent_to( $old ) ) return new WP_Error( 'msmc', 'That post was already sent and can’t be changed.' );
@@ -66,6 +68,7 @@ function msmc_save( $id, $text, array $images, $link ) {
 
     update_post_meta( $new, '_msmc_images', wp_slash( $images ) );
     update_post_meta( $new, '_msmc_link', wp_slash( $link ) );
+    update_post_meta( $new, '_msmc_bluesky_text', wp_slash( $bluesky_text ) );
     return $new;
 }
 

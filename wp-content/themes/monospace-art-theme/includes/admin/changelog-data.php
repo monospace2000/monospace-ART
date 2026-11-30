@@ -16,6 +16,8 @@
 if ( ! defined( 'ABSPATH' ) ) exit;
 
 return [
+    [ '2026-11-30', 'Behind the scenes', 'Social posts: Instagram now shows a post’s link as it is, instead of “Link in bio.”' ],
+    [ '2026-11-30', 'Behind the scenes', 'Social posts: when the text is too long for Bluesky, a box appears for a shorter version that only Bluesky gets.' ],
     [ '2026-11-30', 'Behind the scenes', 'Social posts can now also go to Instagram, through the Facebook Page the account is linked to: white borders instead of cropping when a picture doesn’t fit Instagram’s shapes, and “Link in bio.” in place of a link. Connected and a first post sent.' ],
     [ '2026-11-29', 'Behind the scenes', 'Social posts can now also go to a Facebook Page once it is connected: tick where each post goes, with a preview and sent status for each service.' ],
     [ '2026-11-29', 'Behind the scenes', 'New Social screen in the admin: write one post with up to four pictures and alt text, preview it, and send it to Bluesky. Nothing is posted until you press the button.' ],

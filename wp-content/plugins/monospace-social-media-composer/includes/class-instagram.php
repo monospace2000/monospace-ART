@@ -43,10 +43,14 @@ class MSMC_Instagram {
 
     /* ---------- Text and shape rules (no requests) ---------- */
 
-    /** The caption as posted. Links in captions can't be clicked, so a link becomes "Link in bio." */
+    /** The caption as posted. A link goes in as it is (owner, 2026-11-30), though Instagram does not make it clickable. */
     public static function message( $text, $link = '' ) {
         $text = trim( str_replace( [ "\r\n", "\r" ], "\n", (string) $text ) );
-        if ( trim( (string) $link ) !== '' && stripos( $text, 'link in bio' ) === false ) $text .= ( $text === '' ? '' : "\n\n" ) . 'Link in bio.';
+        $link = trim( (string) $link );
+        // Not again when the text already holds the address (with or without https://www.)
+        if ( $link !== '' && stripos( $text, preg_replace( '#^https?://(www\.)?#i', '', rtrim( $link, '/' ) ) ) === false ) {
+            $text .= ( $text === '' ? '' : "\n\n" ) . $link;
+        }
         return $text;
     }
 

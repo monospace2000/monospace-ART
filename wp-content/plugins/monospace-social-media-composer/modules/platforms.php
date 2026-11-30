@@ -17,6 +17,11 @@ function msmc_problems( $platform, $text, $link, array $images ) {
     return $platform === 'facebook' ? MSMC_Facebook::problems( $text, $link, $images ) : MSMC_Bluesky::problems( $text, $link, $images );
 }
 
+/** The text a service gets: Bluesky takes its own shorter one when there is one */
+function msmc_text_for( $platform, array $post ) {
+    return $platform === 'bluesky' && ( $post['bluesky_text'] ?? '' ) !== '' ? $post['bluesky_text'] : $post['text'];
+}
+
 /** "Bluesky, Facebook and Instagram" */
 function msmc_names( array $platforms ) {
     $names = array_values( array_intersect_key( msmc_platforms(), array_flip( $platforms ) ) );

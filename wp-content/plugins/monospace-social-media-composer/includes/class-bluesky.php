@@ -98,7 +98,7 @@ class MSMC_Bluesky {
         $full = self::compose( $text, $link )['text'];
         if ( $full === '' && ! $images ) $out[] = 'The post is empty.';
         $n = self::length( $full );
-        if ( $n > self::MAX_GRAPHEMES ) $out[] = sprintf( 'Too long for Bluesky: %d of %d characters.', $n, self::MAX_GRAPHEMES );
+        if ( $n > self::MAX_GRAPHEMES ) $out[] = sprintf( 'Too long for Bluesky: %d of %d characters (write a shorter text for Bluesky, or untick it).', $n, self::MAX_GRAPHEMES );
         elseif ( strlen( $full ) > self::MAX_BYTES ) $out[] = 'Too long for Bluesky (too many bytes - remove some emoji or special characters).';
         if ( trim( (string) $link ) !== '' && ! preg_match( '#^https?://[^\s/]+\.[^\s]+$#i', trim( $link ) ) ) $out[] = 'The link must be a full address starting with https://';
         if ( count( $images ) > self::MAX_IMAGES ) $out[] = sprintf( 'Bluesky takes up to %d pictures.', self::MAX_IMAGES );
