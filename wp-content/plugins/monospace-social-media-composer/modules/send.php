@@ -2,7 +2,8 @@
 /**
  * Sending one post to one service, once. Only ever started by the owner pressing Post.
  * A lock stops two sends running together. Before a second attempt the service is asked whether the first one arrived
- * (Bluesky: the record key stored before sending; Facebook: a recent post with the same text), so a request that timed
+ * (Bluesky: the record key stored before sending; Facebook: a recent post with the same text; Instagram: the status of the
+ * container stored just before publishing), so a request that timed
  * out is not posted twice - the owner is told, since edits made after that attempt are not in it.
  */
 
@@ -23,9 +24,10 @@ function msmc_send( $id, $platform ) {
     if ( ! add_option( $lock, time(), '', false ) ) return new WP_Error( 'msmc', 'This post is being sent right now.' );
 
     try {
+        // Instagram: its own copies and its own way of recognizing an earlier attempt (modules/instagram.php)
         $max    = $platform === 'facebook' ? MSMC_Facebook::MAX_BLOB : MSMC_Bluesky::MAX_BLOB;
         $images = [];
-        foreach ( $post['images'] as $image ) {
+        foreach ( $platform === 'instagram' ? [] : $post['images'] as $image ) {
             $jpeg = msmc_image_jpeg( (int) $image['id'], 2000, $max );
             if ( is_wp_error( $jpeg ) ) throw new RuntimeException( $jpeg->get_error_message() );
             $images[] = $jpeg + [ 'alt' => (string) ( $image['alt'] ?? '' ) ];
@@ -39,6 +41,8 @@ function msmc_send( $id, $platform ) {
                 // A post without text can't be recognized later, so it is never taken for an earlier one
                 $state['first'] = $state['message'] === '' ? 0 : ( $state['first'] ?: time() );
             }
+        } elseif ( $platform === 'instagram' ) {
+            if ( $state['rkey'] !== '' && ( $sent = msmc_instagram_client()->find( $state['rkey'], (int) $state['first'], msmc_instagram_account()['username'] ) ) ) $sent['already'] = true;
         } elseif ( $state['rkey'] === '' ) {
             $state['rkey'] = MSMC_Bluesky::new_rkey();
         }
@@ -48,7 +52,13 @@ function msmc_send( $id, $platform ) {
         $state['time']     = current_time( 'mysql' );
         msmc_set_state( $id, $platform, $state );
 
-        if ( ! $sent ) {
+        if ( ! $sent && $platform === 'instagram' ) {
+            $sent = msmc_instagram_publish( $post, function ( $container ) use ( $id, &$state ) {
+                $state['rkey']  = $container;
+                $state['first'] = time();
+                msmc_set_state( $id, 'instagram', $state );
+            } );
+        } elseif ( ! $sent ) {
             $sent = $platform === 'facebook'
                 ? msmc_facebook_client()->publish( $post['text'], $post['link'], $images )
                 : msmc_bluesky_client()->publish( $post['text'], $post['link'], $images, $state['rkey'] );

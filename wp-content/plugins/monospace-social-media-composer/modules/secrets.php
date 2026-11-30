@@ -62,6 +62,28 @@ function msmc_facebook_client() {
     return new MSMC_Facebook( 'msmc_http', $a['page_id'], $a['token'] );
 }
 
+/** [ 'user_id', 'username', 'page_id', 'token' (the Page's), 'checked' ] */
+function msmc_instagram_account() {
+    $s = (array) get_option( 'msmc_instagram', [] );
+    return [
+        'user_id'  => (string) ( $s['user_id'] ?? '' ),
+        'username' => (string) ( $s['username'] ?? '' ),
+        'page_id'  => (string) ( $s['page_id'] ?? '' ),
+        'token'    => msmc_secret_get( 'instagram' ),
+        'checked'  => (string) ( $s['checked'] ?? '' ),
+    ];
+}
+
+function msmc_instagram_ready() {
+    $a = msmc_instagram_account();
+    return $a['user_id'] !== '' && $a['token'] !== '';
+}
+
+function msmc_instagram_client() {
+    $a = msmc_instagram_account();
+    return new MSMC_Instagram( 'msmc_http', $a['user_id'], $a['token'] );
+}
+
 /** The transport for the platform classes: WordPress' HTTP API, with timeouts and no redirects */
 function msmc_http( $method, $url, array $headers, $body ) {
     $r = wp_remote_request( $url, [ 'method' => $method, 'headers' => $headers, 'body' => $body, 'timeout' => 30, 'redirection' => 0 ] );

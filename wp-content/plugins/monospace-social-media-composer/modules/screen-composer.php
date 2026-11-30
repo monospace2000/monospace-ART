@@ -115,14 +115,15 @@ function msmc_composer_screen() {
     if ( ! current_user_can( 'manage_options' ) ) return;
     $id    = absint( $_GET['post'] ?? 0 );
     $post  = $id ? msmc_get( $id ) : null;
-    $post  = $post ?: [ 'id' => 0, 'text' => '', 'images' => [], 'link' => '', 'bluesky' => msmc_empty_state(), 'facebook' => msmc_empty_state() ];
     $names = msmc_platforms();
+    $post  = $post ?: [ 'id' => 0, 'text' => '', 'images' => [], 'link' => '' ] + array_fill_keys( array_keys( $names ), msmc_empty_state() );
     $sent  = msmc_sent_to( $post );
     $ready = array_values( array_filter( array_keys( $names ), 'msmc_ready' ) );
     $open  = array_values( array_diff( $ready, $sent ) ); // can still be posted to
     $bsky  = msmc_bluesky_account();
     $fb    = msmc_facebook_account();
-    $who   = [ 'bluesky' => $bsky['handle'] !== '' ? '@' . $bsky['handle'] : 'your account', 'facebook' => $fb['page_name'] !== '' ? $fb['page_name'] : 'your Page' ];
+    $ig    = msmc_instagram_account();
+    $who   = [ 'instagram' => $ig['username'] !== '' ? $ig['username'] : 'your account', 'bluesky' => $bsky['handle'] !== '' ? '@' . $bsky['handle'] : 'your account', 'facebook' => $fb['page_name'] !== '' ? $fb['page_name'] : 'your Page' ];
     ?>
     <div class="wrap msmc">
         <h1><?php echo $post['id'] ? 'Social post' : 'New social post'; ?></h1>
@@ -163,9 +164,15 @@ function msmc_composer_screen() {
                         <p><strong>Preview: <?php echo esc_html( $name ); ?></strong></p>
                         <div class="msmc-preview" aria-live="polite">
                             <div class="msmc-who"><?php echo esc_html( $who[ $key ] ); ?></div>
+                            <?php if ( $key === 'instagram' ) : // pictures first, then the caption ?>
+                            <div class="msmc-frames"></div>
+                            <div class="msmc-preview-text"></div>
+                            <?php else : ?>
                             <div class="msmc-preview-text"></div>
                             <div class="msmc-preview-images"></div>
+                            <?php endif; ?>
                         </div>
+                        <?php if ( $key === 'instagram' ) : ?><p class="msmc-note description" hidden></p><?php endif; ?>
                         <?php if ( $key === 'bluesky' ) : ?><p class="msmc-count"></p><?php endif; ?>
                     </div>
                     <?php endforeach; ?>

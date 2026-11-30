@@ -2,15 +2,17 @@
 /**
  * Plugin Name: monospace ART - Social Media Composer
  * Update URI: false
- * Description: Write one post, check how it will look, and send it. Posts to Bluesky and a Facebook Page (text, up to 4 pictures with alt text, a link, hashtags). Nothing is ever posted by itself. Screens under Social.
- * Version: 0.2.0
+ * Description: Write one post, check how it will look, and send it. Posts to Bluesky, a Facebook Page and Instagram (text, up to 4 pictures with alt text, a link, hashtags). Nothing is ever posted by itself. Screens under Social.
+ * Version: 0.3.0
  * Author: Hens Breet
  *
  * A feature plugin (ARCHITECTURE.md): depends only on monospace ART - Core; deactivated, it is gone from the whole site.
- * Plan: knowledge base, projects/social-media-composer/plan.md (Phases 1, 2 and 4: Bluesky, Facebook).
+ * Plan: knowledge base, projects/social-media-composer/plan.md (Bluesky, Facebook, Instagram).
  *
  *   includes/class-bluesky.php   the Bluesky API and its text rules - no WordPress calls, testable on its own
  *   includes/class-facebook.php  the same for a Facebook Page
+ *   includes/class-instagram.php the same for Instagram (Instagram API with Facebook Login: the Page's token)
+ *   modules/instagram.php        the public picture copies Instagram fetches
  *   modules/platforms.php        which services there are and whether each is connected
  *   modules/secrets.php          the app password and Page token, encrypted (libsodium, key from the wp-config salts)
  *   modules/store.php            the private post type msmc_post: text, pictures, link, what was sent
@@ -25,10 +27,11 @@ if ( ! function_exists( 'monospace_load_modules' ) ) return; // needs monospace 
 
 define( 'MSMC_DIR', __DIR__ );
 define( 'MSMC_FILE', __FILE__ );
-define( 'MSMC_VERSION', '0.2.0' );
+define( 'MSMC_VERSION', '0.3.0' );
 
 require_once __DIR__ . '/includes/class-bluesky.php';
 require_once __DIR__ . '/includes/class-facebook.php';
+require_once __DIR__ . '/includes/class-instagram.php';
 
 add_filter( 'monospace_feature_social-media-composer', '__return_true' );
 add_action( 'init', function () { monospace_load_modules( __DIR__ . '/modules' ); } );

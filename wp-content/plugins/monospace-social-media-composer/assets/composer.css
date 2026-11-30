@@ -17,6 +17,12 @@
 .msmc-preview-images:empty { display: none; }
 .msmc-preview-images img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
 .msmc-preview-images img:only-child { grid-column: 1 / -1; aspect-ratio: auto; }
+.msmc-frames { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 10px; scroll-snap-type: x mandatory; }
+.msmc-frames:empty { display: none; }
+.msmc-frames div { flex: 0 0 100%; background: #fff; box-shadow: inset 0 0 0 1px #dcdcde; scroll-snap-align: start; }
+.msmc-frames div:not(:only-child) { flex-basis: 88%; }
+.msmc-frames img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.msmc-note[hidden] { display: none; }
 .msmc-block[hidden] { display: none; }
 .msmc-to { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
 .msmc-count.is-over { color: #b32d2e; font-weight: 600; }

@@ -1,14 +1,14 @@
 <?php
 /**
- * A copy of a picture for Bluesky: JPEG, long edge up to 2000 px, under 950 KB, made in memory (nothing is written to
+ * Copies of a picture for the services. msmc_image_jpeg() (Bluesky, Facebook): JPEG, long edge up to 2000 px, under 950 KB, made in memory (nothing is written to
  * the media library). Re-encoding also drops the photo's metadata, including where it was taken.
  * The picture used is the one on the site (watermarked when the watermark plugin stamped it).
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-/** @return array|WP_Error [ 'bytes', 'width', 'height' ] */
-function msmc_image_jpeg( $attachment_id, $max_edge = 2000, $max_bytes = MSMC_Bluesky::MAX_BLOB ) {
+/** The picture opened and turned the right way up: GdImage|WP_Error */
+function msmc_image_open( $attachment_id ) {
     if ( ! wp_attachment_is_image( $attachment_id ) ) return new WP_Error( 'msmc', 'One of the pictures is no longer in the media library.' );
     $file = (string) get_attached_file( $attachment_id );
     if ( ! $file || ! is_readable( $file ) ) return new WP_Error( 'msmc', 'A picture file was not found: ' . basename( $file ) );
@@ -29,6 +29,14 @@ function msmc_image_jpeg( $attachment_id, $max_edge = 2000, $max_bytes = MSMC_Bl
         $angle = [ 3 => 180, 6 => -90, 8 => 90 ][ (int) ( $exif['Orientation'] ?? 1 ) ] ?? 0;
         if ( $angle ) $src = imagerotate( $src, $angle, 0 );
     }
+    return $src;
+}
+
+/** @return array|WP_Error [ 'bytes', 'width', 'height' ] */
+function msmc_image_jpeg( $attachment_id, $max_edge = 2000, $max_bytes = MSMC_Bluesky::MAX_BLOB ) {
+    $src = msmc_image_open( $attachment_id );
+    if ( is_wp_error( $src ) ) return $src;
+    $file = (string) get_attached_file( $attachment_id );
 
     $w    = imagesx( $src );
     $h    = imagesy( $src );
@@ -50,4 +58,26 @@ function msmc_image_jpeg( $attachment_id, $max_edge = 2000, $max_bytes = MSMC_Bl
     } while ( $edge >= 600 );
 
     return new WP_Error( 'msmc', 'This picture could not be made small enough: ' . basename( $file ) );
+}
+
+/**
+ * A copy for Instagram: the whole picture on a white canvas of the given shape (width / height), so nothing is cut off.
+ *
+ * @return array|WP_Error [ 'bytes', 'width', 'height' ]
+ */
+function msmc_image_framed( $attachment_id, $ratio ) {
+    $src = msmc_image_open( $attachment_id );
+    if ( is_wp_error( $src ) ) return $src;
+
+    list( $cw, $ch, $nw, $nh, $x, $y ) = MSMC_Instagram::frame( imagesx( $src ), imagesy( $src ), $ratio );
+    $dst = imagecreatetruecolor( $cw, $ch );
+    imagefill( $dst, 0, 0, imagecolorallocate( $dst, 255, 255, 255 ) );
+    imagecopyresampled( $dst, $src, $x, $y, 0, 0, $nw, $nh, imagesx( $src ), imagesy( $src ) );
+    foreach ( [ 92, 88, 82, 72 ] as $quality ) {
+        ob_start();
+        imagejpeg( $dst, null, $quality );
+        $bytes = (string) ob_get_clean();
+        if ( $bytes !== '' && strlen( $bytes ) <= MSMC_Instagram::MAX_BLOB ) return [ 'bytes' => $bytes, 'width' => $cw, 'height' => $ch ];
+    }
+    return new WP_Error( 'msmc', 'This picture could not be made small enough: ' . basename( (string) get_attached_file( $attachment_id ) ) );
 }

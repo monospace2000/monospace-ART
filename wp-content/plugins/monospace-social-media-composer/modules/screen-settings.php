@@ -1,6 +1,6 @@
 <?php
 /**
- * Social > Connections: the Bluesky handle and app password, and the Facebook Page, each with a check on saving. Admin UI style (CLAUDE.md):
+ * Social > Connections: the Bluesky handle and app password, the Facebook Page and the Instagram token, each with a check on saving. Admin UI style (CLAUDE.md):
  * WP-native parts, a folding panel that starts closed with a state chip.
  */
 
@@ -102,6 +102,66 @@ function msmc_facebook_panel() {
     <?php
 }
 
+add_action( 'admin_post_msmc_instagram', function () {
+    if ( ! current_user_can( 'manage_options' ) ) wp_die( 'Not allowed.' );
+    check_admin_referer( 'msmc_instagram' );
+
+    $field = function ( $name ) { return trim( sanitize_text_field( wp_unslash( $_POST[ $name ] ?? '' ) ) ); };
+
+    if ( ! empty( $_POST['disconnect'] ) ) {
+        msmc_secret_set( 'instagram', '' );
+        delete_option( 'msmc_instagram' );
+        $notice = [ 'success', 'Disconnected: the account and its token are removed from this site.' ];
+    } elseif ( ! preg_match( '/^\d+$/', $field( 'app_id' ) ) || $field( 'app_secret' ) === '' || $field( 'user_token' ) === '' ) {
+        $notice = [ 'error', 'Fill in the app ID (digits), the app secret and the access token. Nothing was saved.' ];
+    } else {
+        try {
+            $page = ( new MSMC_Facebook( 'msmc_http' ) )->connect( $field( 'app_id' ), $field( 'app_secret' ), $field( 'user_token' ), $field( 'page_name' ) );
+            $me   = ( new MSMC_Instagram( 'msmc_http', '', $page['token'] ) )->account( $page['id'] );
+            msmc_secret_set( 'instagram', $page['token'] );
+            update_option( 'msmc_instagram', $me + [ 'page_id' => $page['id'], 'checked' => current_time( 'Y-m-d H:i' ) ], false );
+            $notice = [ 'success', 'Connected to @' . $me['username'] . ' through the Page ' . $page['name'] . '. Nothing was posted.' ];
+        } catch ( Throwable $e ) {
+            $notice = [ 'error', $e->getMessage() . ' Nothing was saved.' ];
+        }
+    }
+    set_transient( 'msmc_notice_' . get_current_user_id(), $notice, 60 );
+    wp_safe_redirect( admin_url( 'admin.php?page=msmc-connections' ) );
+    exit;
+} );
+
+/** The Instagram panel: the same Graph API Explorer steps as Facebook, with two more permissions */
+function msmc_instagram_panel() {
+    $a     = msmc_instagram_account();
+    $ready = msmc_instagram_ready();
+    ?>
+    <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+        <input type="hidden" name="action" value="msmc_instagram">
+        <?php wp_nonce_field( 'msmc_instagram' ); ?>
+        <div class="lm-areas"><div class="lm-panels">
+            <details class="lm-panel" data-panel="instagram">
+                <summary>
+                    <span class="lm-t">Instagram</span>
+                    <span class="lm-chip <?php echo $ready ? 'is-on' : 'is-empty'; ?>"><?php echo $ready ? 'Connected' : 'Not set up'; ?></span>
+                    <span class="lm-sub"><?php echo esc_html( $ready ? '@' . $a['username'] . ' · connected ' . $a['checked'] : 'Connect your Instagram account' ); ?></span>
+                </summary>
+                <div class="lm-body">
+                    <p><label>App ID<br><input type="text" name="app_id" class="regular-text" inputmode="numeric" autocomplete="off"></label></p>
+                    <p><label>App secret<br><input type="password" name="app_secret" class="regular-text" autocomplete="new-password"></label></p>
+                    <p><label>Access token from Graph API Explorer<br><input type="password" name="user_token" class="regular-text" autocomplete="new-password"></label></p>
+                    <p><label>Page name (only if you manage more than one)<br><input type="text" name="page_name" class="regular-text" autocomplete="off"></label></p>
+                    <p class="description">Instagram posts go through the Facebook Page your Instagram account is linked to (a Business or Creator account). In Graph API Explorer pick your app, add instagram_basic, instagram_content_publish, pages_show_list, pages_read_engagement and business_management, then generate the token and tick your Page and your Instagram account. Only the Page’s own token is kept, encrypted; it does not expire. The secret and your token are used once and not saved. Saving checks the link; nothing is posted.</p>
+                    <p>
+                        <button type="submit" class="button button-primary">Connect Instagram</button>
+                        <?php if ( $ready ) : ?><button type="submit" class="button button-link-delete" name="disconnect" value="1">Disconnect</button><?php endif; ?>
+                    </p>
+                </div>
+            </details>
+        </div></div>
+    </form>
+    <?php
+}
+
 /** The one-time message after a redirect */
 function msmc_notice() {
     $key    = 'msmc_notice_' . get_current_user_id();
@@ -144,7 +204,8 @@ function msmc_settings_screen() {
             </div></div>
         </form>
         <?php msmc_facebook_panel(); ?>
-        <p class="description">Instagram, Threads, LinkedIn, Pinterest and TikTok are not built yet.</p>
+        <?php msmc_instagram_panel(); ?>
+        <p class="description">Threads, LinkedIn, Pinterest and TikTok are not built yet.</p>
     </div>
     <?php
 }

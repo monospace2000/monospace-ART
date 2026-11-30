@@ -41,6 +41,28 @@ jQuery(function ($) {
         if (link && $list.children().length && text.toLowerCase().indexOf(label(link).toLowerCase()) === -1) text += (text ? '\n\n' : '') + link;
         return text;
     }
+    // The same rule as MSMC_Instagram::message(): a link can't be clicked there, so the caption says where it is
+    function instagram() {
+        var text = $('#msmc-text').val().replace(/\r\n?/g, '\n').trim();
+        if ($('#msmc-link').val().trim() && text.toLowerCase().indexOf('link in bio') === -1) text += (text ? '\n\n' : '') + 'Link in bio.';
+        return text;
+    }
+    // Every picture whole, in the shape of the first (kept between 4:5 and 1.91:1), as MSMC_Instagram::frame() sends it
+    function frames() {
+        var $box = $('.msmc-frames').empty(), $imgs = $list.find('img'), notes = [];
+        if ($('#msmc-link').val().trim()) notes.push('Instagram doesn’t make links clickable, so the link is left out and the caption says where to find it.');
+        var first = $imgs[0];
+        if (first && first.naturalWidth) {
+            var ratio = Math.min(1.91, Math.max(0.8, first.naturalWidth / first.naturalHeight)), bordered = false;
+            $imgs.each(function () {
+                if (!this.naturalWidth) return;
+                if (Math.abs(this.naturalWidth / this.naturalHeight / ratio - 1) > 0.01) bordered = true;
+                $('<div>').css('aspect-ratio', String(ratio)).append($('<img alt="">').attr('src', this.getAttribute('src'))).appendTo($box);
+            });
+            if (bordered) notes.push('White borders are added where a picture doesn’t fit the shape, so nothing is cut off.' + ($imgs.length > 1 ? ' All pictures take the shape of the first.' : ''));
+        }
+        $('.msmc-note').text(notes.join(' ')).prop('hidden', !notes.length);
+    }
     // Ticked services; a sent post has no ticks left to look at
     function chosen() {
         return $form.find('input[name="to[]"]:checked').map(function () { return this.value; }).get();
@@ -48,6 +70,8 @@ jQuery(function ($) {
     function problems() {
         var out = [], text = composed(), $rows = $list.children(), to = chosen();
         if (!text && !$rows.length) out.push('The post is empty.');
+        if (to.indexOf('instagram') > -1 && !$rows.length) out.push('Instagram needs at least one picture (or untick Instagram).');
+        if (to.indexOf('instagram') > -1 && length(instagram()) > 2200) out.push('Too long for Instagram (2,200 characters).');
         if (to.indexOf('bluesky') > -1 && length(text) > max) out.push('Too long for Bluesky.');
         $rows.each(function (i) {
             if (!$(this).find('textarea').val().trim()) out.push('Picture ' + (i + 1) + ' has no alt text.');
@@ -58,6 +82,8 @@ jQuery(function ($) {
         var text = composed(), n = length(text), to = chosen();
         paint($('[data-platform="bluesky"] .msmc-preview-text')[0], text);
         paint($('[data-platform="facebook"] .msmc-preview-text')[0], facebook());
+        paint($('[data-platform="instagram"] .msmc-preview-text')[0], instagram());
+        frames();
         // Only the ticked services' previews; with nothing to tick (or a sent post), all of them
         $('.msmc-block').each(function () { this.hidden = to.length > 0 && to.indexOf(this.getAttribute('data-platform')) === -1; });
         $('.msmc-count').text(n + ' of ' + max + ' characters').toggleClass('is-over', n > max);
@@ -80,6 +106,7 @@ jQuery(function ($) {
         $row.find('input').val(image.id);
         $row.find('img').attr('src', (sizes.medium || sizes.full || image).url);
         $row.find('textarea').val(image.alt || '');
+        $row.find('img').on('load', update); // the Instagram preview needs the picture's shape
         $list.append($row);
     }
 
@@ -102,7 +129,7 @@ jQuery(function ($) {
         var button = e.originalEvent && e.originalEvent.submitter;
         var send = !!button && button.value === 'send';
         if (sending) { e.preventDefault(); return; }
-        var names = $form.find('input[name="to[]"]:checked').map(function () { return $(this).data('name'); }).get().join(' and ');
+        var names = $form.find('input[name="to[]"]:checked').map(function () { return $(this).data('name'); }).get().join(', ').replace(/, ([^,]+)$/, ' and $1');
         if (send) {
             // A sent post can't be edited, so only the server checks it again
             var found = !names ? ['Tick at least one service.'] : (+$form.data('sent') ? [] : problems());
@@ -124,5 +151,6 @@ jQuery(function ($) {
         $('.msmc-busy').prop('hidden', true);
     });
 
+    $list.find('img').on('load', update);
     update();
 });

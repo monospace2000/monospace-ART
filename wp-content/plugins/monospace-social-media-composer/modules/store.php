@@ -6,6 +6,7 @@
  *   _msmc_link     full address or ''
  *   _msmc_bluesky  [ 'state' => ''|'sending'|'sent'|'failed', 'rkey', 'uri', 'url', 'error', 'attempts', 'time' ]
  *   _msmc_facebook the same, with 'message' and 'first' (what an earlier attempt sent, and when) instead of 'rkey'
+ *   _msmc_instagram the same; 'rkey' holds the container id stored just before publishing, 'first' when
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;

@@ -16,6 +16,7 @@
 if ( ! defined( 'ABSPATH' ) ) exit;
 
 return [
+    [ '2026-11-30', 'Behind the scenes', 'Social posts can now also go to Instagram, through the Facebook Page the account is linked to: white borders instead of cropping when a picture doesn’t fit Instagram’s shapes, and “Link in bio.” in place of a link. Connected and a first post sent.' ],
     [ '2026-11-29', 'Behind the scenes', 'Social posts can now also go to a Facebook Page once it is connected: tick where each post goes, with a preview and sent status for each service.' ],
     [ '2026-11-29', 'Behind the scenes', 'New Social screen in the admin: write one post with up to four pictures and alt text, preview it, and send it to Bluesky. Nothing is posted until you press the button.' ],
     [ '2026-11-29', 'Pages & links', 'Newsletter sign-up pop-up: the name and email fields and the Subscribe button show again (they had been missing since the pages were reorganized on November 16).' ],
