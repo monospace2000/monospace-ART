@@ -5,7 +5,8 @@ jQuery(function ($) {
     var max = +$form.data('max'), maxImages = +$form.data('images');
     var $list = $('#msmc-images'), template = document.getElementById('msmc-image-row');
     var segmenter = window.Intl && Intl.Segmenter ? new Intl.Segmenter() : null;
-    var frame, sending = false;
+    var frame, sending = false, rewriting = false;
+    var written = ''; // what the Shorten button last put in the box: replacing that needs no question
 
     function length(s) {
         return segmenter ? Array.from(segmenter.segment(s)).length : Array.from(s).length;
@@ -91,6 +92,7 @@ jQuery(function ($) {
         var $tick = $form.find('input[name="to[]"][value="bluesky"]');
         var wanted = (!$tick.length || $tick.prop('disabled') || $tick.prop('checked')) && (length(text) > max || !!$('#msmc-bsky').val());
         $('.msmc-short-text').prop('hidden', !wanted && !$('#msmc-bsky').is(':focus'));
+        $('#msmc-shorten').prop('hidden', length(composed('#msmc-text')) <= max).text($('#msmc-bsky').val().trim() ? 'Shorten again' : 'Shorten for Bluesky');
         $('.msmc-bsky-count').text(n + ' of ' + max + ' characters').toggleClass('is-over', n > max);
         paint($('[data-platform="facebook"] .msmc-preview-text')[0], facebook());
         paint($('[data-platform="instagram"] .msmc-preview-text')[0], instagram());
@@ -132,6 +134,31 @@ jQuery(function ($) {
         }
         frame.open();
     });
+    $('#msmc-shorten').on('click', function () {
+        var $button = $(this), $box = $('#msmc-bsky'), $note = $('.msmc-rewrite-note');
+        if ($box.val().trim() && $box.val() !== written && !window.confirm('Replace the shorter text you have now?')) return;
+        rewriting = true;
+        $button.prop('disabled', true);
+        $box.prop('readonly', true);
+        $('.msmc-rewriting').prop('hidden', false);
+        $note.removeClass('is-error').text('');
+        function done(error) {
+            rewriting = false;
+            $button.prop('disabled', false);
+            $box.prop('readonly', false);
+            $('.msmc-rewriting').prop('hidden', true);
+            $note.toggleClass('is-error', !!error).text(error || 'Check it and change what you like. Nothing has been posted.');
+            update();
+        }
+        $.ajax({ url: window.ajaxurl, method: 'POST', timeout: 150000, data: { action: 'msmc_shorten', _ajax_nonce: $form.find('input[name="_wpnonce"]').val(), text: $('#msmc-text').val(), link: $('#msmc-link').val().trim() } })
+            .done(function (r) {
+                if (!r || !r.success) return done((r && r.data) || 'The rewrite did not work. Try again.');
+                written = r.data;
+                $box.val(written);
+                done();
+            })
+            .fail(function () { done('Could not reach the site. Try again.'); });
+    });
     $list.on('click', '.msmc-remove', function () { $(this).closest('li').remove(); update(); });
     $form.on('input', 'textarea, input[type="url"]', update);
     $form.on('change', 'input[name="to[]"]', update);
@@ -140,6 +167,7 @@ jQuery(function ($) {
         var button = e.originalEvent && e.originalEvent.submitter;
         var send = !!button && button.value === 'send';
         if (sending) { e.preventDefault(); return; }
+        if (rewriting) { e.preventDefault(); window.alert('The shorter text is still being written.'); return; }
         var names = $form.find('input[name="to[]"]:checked').map(function () { return $(this).data('name'); }).get().join(', ').replace(/, ([^,]+)$/, ' and $1');
         if (send) {
             // A sent post can't be edited, so only the server checks it again
@@ -164,4 +192,17 @@ jQuery(function ($) {
 
     $list.find('img').on('load', update);
     update();
+
+    // Opened while a Post is still running: ask until it is done, then show the result
+    var $running = $('#msmc-sending');
+    function ask() {
+        $.ajax({ url: window.ajaxurl, timeout: 30000, data: { action: 'msmc_busy', post: $running.data('post'), _ajax_nonce: $form.find('input[name="_wpnonce"]').val() } })
+            .done(function (r) {
+                if (r && r.success && !r.data) { window.location.href = $running.data('url'); return; }
+                if (r && r.success) $running.find('strong').text(r.data);
+                window.setTimeout(ask, 4000);
+            })
+            .fail(function () { window.setTimeout(ask, 10000); });
+    }
+    if ($running.length) window.setTimeout(ask, 4000);
 });

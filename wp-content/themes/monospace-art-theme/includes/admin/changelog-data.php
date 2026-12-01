@@ -16,6 +16,8 @@
 if ( ! defined( 'ABSPATH' ) ) exit;
 
 return [
+    [ '2026-11-30', 'Behind the scenes', 'Social posts: a post opened while it is still being sent now says which service it is still sending to, and updates by itself.' ],
+    [ '2026-11-30', 'Behind the scenes', 'Social posts: a “Shorten for Bluesky” button writes a shorter version of a long text, to check and edit before posting.' ],
     [ '2026-11-30', 'Behind the scenes', 'Social posts: Instagram now shows a post’s link as it is, instead of “Link in bio.”' ],
     [ '2026-11-30', 'Behind the scenes', 'Social posts: when the text is too long for Bluesky, a box appears for a shorter version that only Bluesky gets.' ],
     [ '2026-11-30', 'Behind the scenes', 'Social posts can now also go to Instagram, through the Facebook Page the account is linked to: white borders instead of cropping when a picture doesn’t fit Instagram’s shapes, and “Link in bio.” in place of a link. Connected and a first post sent.' ],

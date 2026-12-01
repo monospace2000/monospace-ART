@@ -73,3 +73,24 @@ function msmc_send( $id, $platform ) {
     delete_option( $lock );
     return $result;
 }
+
+/*
+ * The services a running Post still has to finish (the one being sent and those waiting their turn), so a composer or
+ * Posts screen opened meanwhile can say so. A request that died leaves it behind: ignored after six minutes.
+ */
+function msmc_queue_set( $id, array $platforms ) {
+    $name = 'msmc_queue_' . (int) $id;
+    if ( ! $platforms ) delete_option( $name );
+    else update_option( $name, [ 'at' => time(), 'to' => array_values( $platforms ) ], false );
+}
+
+function msmc_busy( $id ) {
+    $q = $id ? get_option( 'msmc_queue_' . (int) $id ) : false;
+    return is_array( $q ) && (int) ( $q['at'] ?? 0 ) > time() - 360 ? (array) $q['to'] : [];
+}
+
+add_action( 'wp_ajax_msmc_busy', function () {
+    if ( ! current_user_can( 'manage_options' ) ) wp_send_json_error( 'Not allowed.', 403 );
+    check_ajax_referer( 'msmc_compose' );
+    wp_send_json_success( msmc_names( msmc_busy( absint( $_GET['post'] ?? 0 ) ) ) );
+} );

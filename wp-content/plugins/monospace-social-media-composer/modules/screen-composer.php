@@ -46,6 +46,8 @@ add_action( 'admin_post_msmc_compose', function () {
         exit;
     };
 
+    if ( msmc_busy( $id ) ) $back( 'warning', 'This post is still being sent; nothing was changed.', $id );
+
     // Once a post has reached one service its content is fixed; it can still go to the others, as it is
     $old = $id ? msmc_get( $id ) : null;
     if ( $old && msmc_sent_to( $old ) ) {
@@ -67,12 +69,15 @@ add_action( 'admin_post_msmc_compose', function () {
     if ( $problems ) $back( 'error', 'Saved as a draft, not posted. ' . implode( ' ', array_unique( $problems ) ), $saved );
 
     $done = $already = $failed = [];
-    foreach ( $to as $platform ) {
+    ignore_user_abort( true ); // leaving the page does not stop the send
+    foreach ( array_values( $to ) as $i => $platform ) {
+        msmc_queue_set( $saved, array_slice( $to, $i ) );
         $sent = msmc_send( $saved, $platform );
         if ( is_wp_error( $sent ) ) $failed[] = msmc_platforms()[ $platform ] . ': ' . $sent->get_error_message();
         elseif ( $sent === 'already' ) $already[] = $platform;
         else $done[] = $platform;
     }
+    msmc_queue_set( $saved, [] );
     $message = $done ? 'Posted to ' . msmc_names( $done ) . '. ' : '';
     if ( $already ) $message .= 'An earlier attempt had already reached ' . msmc_names( $already ) . ', so nothing was posted there again. Changes made since that attempt are not in that post: check it there. ';
     if ( $failed ) $back( 'error', $message . 'Not posted - ' . implode( ' ', $failed ), $saved );
@@ -119,6 +124,7 @@ function msmc_composer_screen() {
     $names = msmc_platforms();
     $post  = $post ?: [ 'id' => 0, 'text' => '', 'images' => [], 'link' => '', 'bluesky_text' => '' ] + array_fill_keys( array_keys( $names ), msmc_empty_state() );
     $sent  = msmc_sent_to( $post );
+    $busy  = msmc_busy( $post['id'] ); // a Post that is still running
     $ready = array_values( array_filter( array_keys( $names ), 'msmc_ready' ) );
     $open  = array_values( array_diff( $ready, $sent ) ); // can still be posted to
     $bsky  = msmc_bluesky_account();
@@ -130,8 +136,13 @@ function msmc_composer_screen() {
         <h1><?php echo $post['id'] ? 'Social post' : 'New social post'; ?></h1>
         <?php msmc_notice(); ?>
         <?php if ( ! $ready ) : ?><div class="notice notice-info inline"><p>No service is connected yet, so you can write and save drafts but not post. <a href="<?php echo esc_url( admin_url( 'admin.php?page=msmc-connections' ) ); ?>">Connect one</a></p></div><?php endif; ?>
+        <?php if ( $busy ) : ?>
+            <div class="notice notice-info inline" id="msmc-sending" data-post="<?php echo (int) $post['id']; ?>" data-url="<?php echo esc_url( admin_url( 'admin.php?page=msmc&post=' . $post['id'] ) ); ?>" role="status"><p><span class="spinner is-active"></span> Still sending to <strong><?php echo esc_html( msmc_names( $busy ) ); ?></strong>… This page updates by itself; no need to press Post again.</p></div>
+        <?php else : foreach ( $names as $key => $name ) if ( $post[ $key ]['state'] === 'sending' ) : ?>
+            <div class="notice notice-warning inline"><p><?php echo esc_html( $name ); ?> was not confirmed. Check there; pressing Post now again does not post it twice.</p></div>
+        <?php endif; endif; ?>
         <?php if ( $sent ) : ?>
-            <div class="notice notice-success inline"><p>This post was sent and can’t be changed.
+            <div class="notice notice-success inline"><p>This post <?php echo $busy ? 'is being' : 'was'; ?> sent and can’t be changed.
                 <?php foreach ( $sent as $key ) printf( ' <a href="%s" target="_blank" rel="noopener">See it on %s</a>', esc_url( $post[ $key ]['url'] ), esc_html( $names[ $key ] ) ); ?></p></div>
         <?php endif; ?>
         <?php foreach ( $names as $key => $name ) if ( $post[ $key ]['state'] === 'failed' ) : ?>
@@ -142,13 +153,18 @@ function msmc_composer_screen() {
             <input type="hidden" name="action" value="msmc_compose">
             <input type="hidden" name="id" value="<?php echo (int) $post['id']; ?>">
             <?php wp_nonce_field( 'msmc_compose' ); ?>
-            <fieldset class="msmc-cols" <?php disabled( (bool) $sent ); ?>>
+            <fieldset class="msmc-cols" <?php disabled( $sent || $busy ); ?>>
                 <div class="msmc-write">
                     <p><label for="msmc-text"><strong>Text</strong></label>
                     <textarea id="msmc-text" name="text" rows="7" placeholder="What do you want to say? Hashtags and addresses become links."><?php echo esc_textarea( $post['text'] ); ?></textarea></p>
 
                     <p class="msmc-short-text" <?php if ( $post['bluesky_text'] === '' ) echo 'hidden'; ?>><label for="msmc-bsky"><strong>Shorter text for Bluesky</strong> (<span class="msmc-bsky-count"></span>)</label>
-                    <textarea id="msmc-bsky" name="bluesky_text" rows="4" placeholder="Bluesky takes <?php echo (int) MSMC_Bluesky::MAX_GRAPHEMES; ?> characters, the link included. Only Bluesky gets this; leave it empty to use the text above."><?php echo esc_textarea( $post['bluesky_text'] ); ?></textarea></p>
+                    <textarea id="msmc-bsky" name="bluesky_text" rows="4" placeholder="Bluesky takes <?php echo (int) MSMC_Bluesky::MAX_GRAPHEMES; ?> characters, the link included. Only Bluesky gets this; leave it empty to use the text above."><?php echo esc_textarea( $post['bluesky_text'] ); ?></textarea>
+                    <?php if ( msmc_rewrite_available() ) : ?>
+                    <span class="msmc-rewrite"><button type="button" class="button" id="msmc-shorten">Shorten for Bluesky</button>
+                        <span class="msmc-rewriting" hidden><span class="spinner is-active"></span> Rewriting…</span>
+                        <span class="msmc-rewrite-note description" aria-live="polite">Claude writes a shorter version here; check it before posting. Costs well under a cent.</span></span>
+                    <?php endif; ?></p>
 
                     <p><label for="msmc-link"><strong>Link</strong> (optional)</label>
                     <input type="url" id="msmc-link" name="link" value="<?php echo esc_attr( $post['link'] ); ?>" placeholder="https://" list="msmc-short" autocapitalize="none">
@@ -184,7 +200,7 @@ function msmc_composer_screen() {
                 </div>
             </fieldset>
 
-            <?php if ( ! $sent || $open ) : ?>
+            <?php if ( ! $busy && ( ! $sent || $open ) ) : ?>
             <p class="msmc-to"><strong>Post to</strong>
                 <?php foreach ( $names as $key => $name ) :
                     if ( in_array( $key, $sent, true ) ) continue; ?>
@@ -219,6 +235,7 @@ function msmc_list_screen() {
             <tbody>
             <?php foreach ( $query->posts as $p ) :
                 $post  = msmc_get( $p->ID );
+                $busy  = msmc_busy( $p->ID );
                 $edit  = admin_url( 'admin.php?page=msmc&post=' . $p->ID );
                 $trash = wp_nonce_url( admin_url( 'admin-post.php?action=msmc_trash&post=' . $p->ID ), 'msmc_trash_' . $p->ID );
                 ?>
@@ -232,7 +249,9 @@ function msmc_list_screen() {
                     </td>
                     <?php foreach ( msmc_platforms() as $key => $name ) : $s = $post[ $key ]; ?>
                     <td>
-                        <?php if ( $s['state'] === 'sent' ) : ?>
+                        <?php if ( $s['state'] !== 'sent' && in_array( $key, $busy, true ) ) : ?>
+                            Still sending… reload to see
+                        <?php elseif ( $s['state'] === 'sent' ) : ?>
                             <a href="<?php echo esc_url( $s['url'] ); ?>" target="_blank" rel="noopener">Sent</a><br><?php echo esc_html( mysql2date( 'M j, Y g:i a', $s['time'] ) ); ?>
                         <?php elseif ( $s['state'] === 'failed' ) : ?>
                             <span style="color:#b32d2e">Failed</span><br><?php echo esc_html( $s['error'] ); ?>

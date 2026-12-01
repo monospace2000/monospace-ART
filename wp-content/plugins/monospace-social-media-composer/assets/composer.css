@@ -26,6 +26,11 @@
 .msmc-block[hidden] { display: none; }
 .msmc-to { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
 .msmc-short-text[hidden] { display: none; }
+#msmc-sending .spinner { float: none; margin: 0 6px 0 0; }
+.msmc-rewrite { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; }
+.msmc-rewrite [hidden] { display: none; }
+.msmc-rewriting .spinner { float: none; margin: 0 4px 0 0; }
+.msmc-rewrite-note.is-error { color: #b32d2e; }
 .msmc-count.is-over, .msmc-bsky-count.is-over { color: #b32d2e; font-weight: 600; }
 .msmc-problems { color: #8a2424; }
 .msmc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -33,6 +38,6 @@
 .msmc-busy[hidden] { display: none; }
 @media (max-width: 782px) {
     .msmc-actions .button { min-height: 44px; flex: 1 1 100%; }
-    .msmc-remove { min-height: 44px; }
+    .msmc-remove, .msmc-rewrite .button { min-height: 44px; }
     .msmc-to label { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
 }

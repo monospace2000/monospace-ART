@@ -2,8 +2,8 @@
 /**
  * Plugin Name: monospace ART - Social Media Composer
  * Update URI: false
- * Description: Write one post, check how it will look, and send it. Posts to Bluesky, a Facebook Page and Instagram (text, up to 4 pictures with alt text, a link, hashtags, a shorter text for Bluesky). Nothing is ever posted by itself. Screens under Social.
- * Version: 0.4.0
+ * Description: Write one post, check how it will look, and send it. Posts to Bluesky, a Facebook Page and Instagram (text, up to 4 pictures with alt text, a link, hashtags, a shorter text for Bluesky, written by hand or with a Shorten button). Nothing is ever posted by itself. Screens under Social.
+ * Version: 0.5.1
  * Author: Hens Breet
  *
  * A feature plugin (ARCHITECTURE.md): depends only on monospace ART - Core; deactivated, it is gone from the whole site.
@@ -18,6 +18,7 @@
  *   modules/store.php            the private post type msmc_post: text, pictures, link, what was sent
  *   modules/image-prep.php       a JPEG copy of each picture under the service's size limit, without photo metadata
  *   modules/send.php             sending one post, once
+ *   modules/rewrite.php          the Shorten for Bluesky button (the only AI call)
  *   modules/screen-composer.php  Social > New post and Social > Posts
  *   modules/screen-settings.php  Social > Connections
  */
@@ -27,7 +28,7 @@ if ( ! function_exists( 'monospace_load_modules' ) ) return; // needs monospace 
 
 define( 'MSMC_DIR', __DIR__ );
 define( 'MSMC_FILE', __FILE__ );
-define( 'MSMC_VERSION', '0.3.0' );
+define( 'MSMC_VERSION', '0.5.1' );
 
 require_once __DIR__ . '/includes/class-bluesky.php';
 require_once __DIR__ . '/includes/class-facebook.php';
